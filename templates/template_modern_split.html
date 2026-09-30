@@ -1,0 +1,112 @@
+{% extends "base.html" %}
+
+{% block page_margin %}10mm{% endblock %}
+
+{% block styles %}
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
+body { font-family: 'Inter', sans-serif; font-size: 8.5pt; color: #334155; }
+
+.header-container {
+border-bottom: 2px solid #0F172A; padding-bottom: 8px; margin-bottom: 12px;
+display: flex; justify-content: space-between; align-items: flex-end;
+}
+.candidate-name { font-size: 20pt; font-weight: 800; color: #0F172A; text-transform: uppercase; }
+.candidate-title { font-size: 9.5pt; font-weight: 700; color: #2563EB; text-transform: uppercase; }
+.contact-links { font-size: 8pt; color: #64748B; text-align: right; display: flex; flex-direction: column; gap: 2px; }
+
+.split-layout { display: grid; grid-template-columns: 200px 1fr; gap: 16px; }
+.sidebar { border-right: 1px solid #E2E8F0; padding-right: 14px; }
+.sidebar-head {
+font-size: 8.5pt; font-weight: 800; color: #0F172A; text-transform: uppercase;
+border-bottom: 2px solid #2563EB; padding-bottom: 2px; margin-top: 10px; margin-bottom: 8px;
+}
+.sidebar-item { margin-bottom: 8px; }
+.sidebar-sub { font-weight: 700; font-size: 8pt; color: #1E293B; margin-bottom: 3px; }
+.sidebar-pill { display: block; background: #F1F5F9; color: #334155; font-size: 7.4pt; padding: 2px 5px; border-radius: 3px; margin-bottom: 2px; }
+
+.main-head {
+font-size: 9.5pt; font-weight: 800; color: #0F172A; text-transform: uppercase;
+border-bottom: 1px solid #CBD5E1; padding-bottom: 2px; margin-top: 6px; margin-bottom: 8px;
+}
+.summary-body { font-size: 8.5pt; text-align: justify; margin-bottom: 10px; color: #334155; }
+
+.exp-heading { display: flex; justify-content: space-between; font-weight: 700; color: #0F172A; font-size: 9pt; }
+.exp-meta { font-size: 8pt; color: #64748B; margin-bottom: 3px; }
+.bullet-list { list-style: disc; margin-left: 14px; }
+.bullet-list li { margin-bottom: 3px; text-align: justify; font-size: 8.3pt; }
+{% endblock %}
+
+{% block content %}
+<div class="split-layout">
+  {# Left Sidebar: Metrics, Skills, Education #}
+  <aside class="sidebar">
+    {% if config.show_metrics_strip and data.metrics_strip %}
+    <div class="sidebar-head">Key Highlights</div>
+    {% for m in data.metrics_strip %}
+    {% if m.value and m.label %}
+    <div class="sidebar-item">
+      <div style="font-weight: 800; font-size: 11pt; color: #2563EB;">{{ m.value }}</div>
+      <div style="font-size: 7.2pt; color: #64748B; text-transform: uppercase;">{{ m.label }}</div>
+    </div>
+    {% endif %}
+    {% endfor %}
+    {% endif %}
+
+    {% if config.show_technical_skills and data.technical_skills %}
+    <div class="sidebar-head">Technical Skills</div>
+    {% for cat in data.technical_skills %}
+    <div class="sidebar-item">
+      <div class="sidebar-sub">{{ cat.category }}</div>
+      {% for b in cat.badges %}<span class="sidebar-pill">{{ b }}</span>{% endfor %}
+    </div>
+    {% endfor %}
+    {% endif %}
+
+    {% if config.show_leadership_skills and data.leadership_skills %}
+    <div class="sidebar-head">Leadership</div>
+    {% for cat in data.leadership_skills %}
+    <div class="sidebar-item">
+      <div class="sidebar-sub">{{ cat.category }}</div>
+      {% for b in cat.badges %}<span class="sidebar-pill" style="background:#ECFDF5; color:#065F46;">{{ b }}</span>{% endfor %}
+    </div>
+    {% endfor %}
+    {% endif %}
+
+    {% if config.show_education_certs and data.credentials %}
+    <div class="sidebar-head">Education & Certs</div>
+    {% for cred in data.credentials %}
+    <div class="sidebar-item">
+      <div class="sidebar-sub">{{ cred.title }}</div>
+      <div style="font-size: 7.3pt; color: #64748B;">{{ cred.subtitle }}</div>
+    </div>
+    {% endfor %}
+    {% endif %}
+  </aside>
+
+  {# Right Main Area: Summary & Experience #}
+  <main class="main-content">
+    {% if config.show_summary and data.summary %}
+    <h2 class="main-head">Summary</h2>
+    <div class="summary-body">{{ data.summary }}</div>
+    {% endif %}
+
+    {% if config.show_experience and data.experience %}
+    <h2 class="main-head">Experience</h2>
+    {% for exp in data.experience %}
+    <article style="margin-bottom: 10px;">
+      <div class="exp-heading">
+        <span>{{ exp.role }}</span>
+        <span style="color: #2563EB;">{{ exp.company }}</span>
+      </div>
+      <div class="exp-meta">{{ exp.location }}{% if exp.location and exp.period %} | {% endif %}{{ exp.period }}</div>
+      <ul class="bullet-list">
+        {% for bullet in exp.bullets %}
+        <li>{{ bullet }}</li>
+        {% endfor %}
+      </ul>
+    </article>
+    {% endfor %}
+    {% endif %}
+  </main>
+</div>
+{% endblock %}

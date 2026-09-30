@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+
+{% block page_margin %}14mm 16mm{% endblock %}
+
+{% block styles %}
+body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; color: #111; }
+
+.header-container { margin-bottom: 10px; }
+.candidate-name { font-size: 18pt; font-weight: 700; letter-spacing: -0.3px; margin-bottom: 2px; }
+.candidate-title { font-size: 9.5pt; font-weight: 600; color: #444; margin-bottom: 4px; }
+.contact-links { font-size: 8.2pt; color: #666; display: flex; flex-wrap: wrap; gap: 8px; }
+
+.section-title {
+font-size: 8.6pt; font-weight: 700; text-transform: uppercase; letter-spacing: 0.8px;
+border-top: 1px solid #111; padding-top: 6px; margin-top: 10px; margin-bottom: 6px;
+}
+.summary-body { text-align: justify; margin-bottom: 6px; }
+
+.skills-wrapper { display: flex; flex-direction: column; gap: 4px; margin-bottom: 6px; }
+.skill-row { font-size: 8.3pt; }
+.skill-category-name { font-weight: 700; }
+.skill-badge-group { display: inline; }
+.badge { display: inline; }
+.badge::after { content: ", "; }
+.badge:last-child::after { content: ""; }
+
+.experience-card { margin-bottom: 8px; }
+.exp-heading { display: flex; justify-content: space-between; font-weight: 700; font-size: 9pt; }
+.exp-meta { font-size: 8.2pt; color: #444; margin-bottom: 2px; }
+.bullet-list { list-style: square; margin-left: 14px; }
+.bullet-list li { margin-bottom: 2px; text-align: justify; }
+
+.credentials-grid { display: flex; flex-direction: column; gap: 3px; font-size: 8.3pt; }
+.cred-card { display: flex; gap: 4px; }
+.cred-title { font-weight: 700; }
+.cred-title::after { content: " — "; }
+.cred-institution { color: #333; }
+{% endblock %}

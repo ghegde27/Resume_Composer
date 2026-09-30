@@ -1,0 +1,43 @@
+# Byte-compiled / optimized / DLL files
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Virtual Environments
+venv/
+.venv/
+env/
+
+# Environment Variables & Secrets
+.env
+.env.local
+*.env
+
+# SQLite Database & Storage (Local application data)
+*.db
+*.db-journal
+*.sqlite
+*.sqlite3
+
+# Project-Specific Logs & Generated Output
+resume_studio.log*
+*.log
+output.pdf
+input.html
+
+# Generated Export Artifacts
+*.pdf
+!templates/**/*.pdf
+
+# Operating System Specific Files
+.DS_Store
+Thumbs.db
+
+# IDEs and Editors
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# Streamlit Local Cache & Runtime
+.streamlit/secrets.toml

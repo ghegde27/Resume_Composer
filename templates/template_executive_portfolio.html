@@ -1,0 +1,60 @@
+{% extends "base.html" %}
+
+{% block styles %}
+@import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap');
+body { font-family: 'Plus Jakarta Sans', sans-serif; }
+
+.header-container {
+background: linear-gradient(135deg, #0F172A 0%, #1E1B4B 60%, #1E3A8A 100%);
+color: #ffffff;
+padding: 18px 22px;
+border-radius: 10px;
+margin-bottom: 12px;
+display: flex;
+align-items: center;
+gap: 20px;
+}
+.avatar-img {
+width: 85px; height: 85px; border-radius: 50%;
+object-fit: cover; border: 3px solid #38BDF8; display: block;
+}
+.candidate-name { font-size: 19pt; font-weight: 800; color: #F8FAFC; text-transform: uppercase; margin-bottom: 3px; }
+.candidate-title { font-size: 9.8pt; font-weight: 700; color: #38BDF8; text-transform: uppercase; margin-bottom: 8px; }
+.contact-links { display: flex; flex-wrap: wrap; gap: 12px; font-size: 8.3pt; color: #CBD5E1; }
+
+.metrics-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 12px; }
+.metric-card { background: #F8FAFC; border: 1px solid #E2E8F0; border-left: 3px solid #2563EB; border-radius: 6px; padding: 6px 10px; text-align: center; }
+.metric-val { font-size: 12pt; font-weight: 800; color: #1E3A8A; }
+.metric-lbl { font-size: 7.2pt; font-weight: 600; color: #64748B; text-transform: uppercase; }
+
+.section-title {
+display: flex; align-items: center; gap: 8px; font-size: 9.5pt; font-weight: 800;
+color: #0F172A; text-transform: uppercase; letter-spacing: 0.8px; margin-top: 10px; margin-bottom: 8px;
+}
+.section-title::before { content: ""; display: inline-block; width: 4px; height: 13px; background-color: #2563EB; border-radius: 2px; }
+.section-title::after { content: ""; flex-grow: 1; height: 1px; background: linear-gradient(to right, #CBD5E1, transparent); }
+
+.summary-body { background-color: #F8FAFC; border-left: 3px solid #3B82F6; padding: 9px 12px; border-radius: 0 6px 6px 0; margin-bottom: 10px; text-align: justify; }
+
+.skills-wrapper { display: flex; flex-direction: column; gap: 6px; margin-bottom: 12px; background: #FAFAFC; border: 1px solid #E2E8F0; padding: 8px 12px; border-radius: 6px; }
+.skill-row { display: flex; align-items: flex-start; gap: 8px; }
+.skill-category-name { min-width: 170px; font-weight: 700; color: #0F172A; font-size: 8.3pt; padding-top: 2px; }
+.skill-badge-group { display: flex; flex-wrap: wrap; gap: 4px; flex: 1; }
+.badge { font-size: 7.6pt; font-weight: 600; padding: 2px 7px; border-radius: 4px; }
+.tech-badge { background-color: #EEF2FF; color: #312E81; border: 1px solid #C7D2FE; }
+.lead-badge { background-color: #ECFDF5; color: #064E3B; border: 1px solid #A7F3D0; }
+
+.experience-card { position: relative; margin-bottom: 10px; padding-left: 14px; border-left: 2px solid #E2E8F0; }
+.experience-card::before { content: ""; position: absolute; left: -5px; top: 4px; width: 8px; height: 8px; border-radius: 50%; background-color: #2563EB; border: 2px solid #ffffff; }
+.exp-heading { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 3px; }
+.exp-title-co { font-size: 9.3pt; color: #0F172A; }
+.exp-meta { font-size: 8.1pt; color: #64748B; font-weight: 600; background: #F1F5F9; padding: 2px 7px; border-radius: 10px; }
+
+.bullet-list li { position: relative; padding-left: 12px; margin-bottom: 3px; line-height: 1.4; text-align: justify; color: #334155; }
+.bullet-list li::before { content: "▸"; position: absolute; left: 0; color: #2563EB; font-weight: bold; }
+
+.credentials-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 4px; }
+.cred-card { background: #F8FAFC; border: 1px solid #E2E8F0; padding: 7px 10px; border-radius: 6px; border-top: 2px solid #2563EB; }
+.cred-title { font-weight: 700; color: #0F172A; font-size: 8.6pt; }
+.cred-institution { font-size: 7.9pt; color: #64748B; }
+{% endblock %}
