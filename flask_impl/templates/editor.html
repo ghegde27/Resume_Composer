@@ -1,0 +1,100 @@
+{% extends "shell.html" %}
+{% from "fields.html" import token, input, textarea, checks, select_template, entries with context %}
+{% block title %}{{ steps.get(step, 'Template & sections') }} · Resume Composer{% endblock %}
+{% block content %}
+<main class="workspace">
+  <form id="resume-edit-form" class="edit-layout" method="post" action="{{ url_for('edit', step=step) }}"{% if step == 'contact' %} enctype="multipart/form-data"{% endif %}>
+    {{ token() }}
+    <aside class="step-panel">
+      <div class="step-panel-header">
+        <h2>Resume editor</h2>
+        <p>{{ template_label(draft.config.template) }}</p>
+      </div>
+      <nav aria-label="Resume sections">
+      {% for value, label in steps.items() %}
+        <button name="target_step" value="{{ value }}"{% if value == step %} aria-current="step"{% endif %}>
+          <span class="step-number" aria-hidden="true">{{ loop.index }}</span>{{ label }}
+        </button>
+      {% endfor %}
+        <button name="target_step" value="settings" class="settings-link"{% if step == 'settings' %} aria-current="step"{% endif %}>Template & sections</button>
+      </nav>
+      <button name="target_step" value="directory" class="directory-link">Back to directory</button>
+    </aside>
+    <section class="editor-panel">
+      {% if draft.guided and index is not none %}<p class="progress-label">Step {{ index + 1 }} of {{ steps | length }}</p>{% endif %}
+      <h1>{{ steps.get(step, 'Template & sections') }}</h1>
+      {% if step == 'contact' %}
+        <div class="field-grid">
+          {% for field, label in contact_fields.items() %}
+            {{ input(field, label, draft.payload.header | attr(field), 'email' if field == 'email' else 'text') }}
+          {% endfor %}
+        </div>
+        <div class="photo-field">
+          {% if photo %}<img class="thumbnail" src="{{ photo }}" alt="Current profile photo">{% endif %}
+          <label class="field">Profile photo <span class="hint">JPEG or PNG, up to 5 MB</span>
+            <input type="file" name="photo" accept="image/jpeg,image/png">
+          </label>
+          {% if photo %}<label class="check"><input type="checkbox" name="remove_photo"> Remove current photo</label>{% endif %}
+        </div>
+        {% if draft.config.show_summary %}
+          {{ textarea('summary', 'Professional summary', draft.payload.summary) }}
+        {% endif %}
+      {% elif step == 'skills' %}
+        {% if draft.config.show_technical_skills %}
+          <h2>Technical skills</h2>{{ entries('technical_skills', draft.payload.technical_skills, 'Add technical category') }}
+        {% endif %}
+        {% if draft.config.show_leadership_skills %}
+          <h2>Leadership skills</h2>{{ entries('leadership_skills', draft.payload.leadership_skills, 'Add leadership category') }}
+        {% endif %}
+      {% elif step == 'experience' %}
+        <p class="hint">Leave To blank for a current position.</p>
+        {{ entries('experience', draft.payload.experience, 'Add position') }}
+      {% elif step == 'education' %}
+        {{ entries('education', draft.payload.education, 'Add education') }}
+      {% elif step == 'settings' %}
+        {{ select_template(draft.config.template) }}
+        {{ checks('Sections to include', sections, draft.config) }}
+        {{ checks('Contact details to show', contact_options, draft.config) }}
+        <fieldset>
+          <legend>Typography and colors</legend>
+          <div class="field-grid">
+            <label class="field">Font family
+              <select name="font_family">{% for font in fonts %}<option{% if draft.config.styles.font_family == font %} selected{% endif %}>{{ font }}</option>{% endfor %}</select>
+            </label>
+            <label class="field">Font size
+              <select name="base_font_size">{% for size in font_sizes %}<option{% if draft.config.styles.base_font_size == size %} selected{% endif %}>{{ size }}</option>{% endfor %}</select>
+            </label>
+            <label class="field">Line spacing
+              <input type="number" name="line_height" min="1.2" max="1.7" step="0.05" value="{{ draft.config.styles.line_height }}" required>
+            </label>
+            {% for key, label in colors.items() %}{{ input(key, label, draft.config.styles | attr(key), 'color') }}{% endfor %}
+          </div>
+        </fieldset>
+      {% endif %}
+      <div class="editor-actions">
+        <button class="button secondary" name="target_step" value="{{ step }}">Apply changes</button>
+        <button class="button secondary" name="target_step" value="save-draft">Save as draft</button>
+        {% if previous_step %}<button class="button ghost" name="target_step" value="{{ previous_step }}">Back</button>{% endif %}
+        {% if next_step %}
+          <button class="button primary" name="target_step" value="{{ next_step }}">Next <span aria-hidden="true">→</span></button>
+        {% elif step != 'settings' %}
+          <button class="button primary" name="target_step" value="finish">Finish editing <span aria-hidden="true">→</span></button>
+        {% endif %}
+      </div>
+    </section>
+  </form>
+  <section class="preview-panel" aria-labelledby="preview-heading">
+    <div class="preview-toolbar">
+      <div><h2 id="preview-heading">Resume preview</h2><p>Updates after you apply changes or switch sections.</p></div>
+      <button form="resume-edit-form" class="button small secondary" name="target_step" value="download">Download PDF <span aria-hidden="true">↓</span></button>
+    </div>
+    {% if step != 'settings' %}
+      <div class="preview-template">
+        {{ select_template(draft.config.template, 'preview_template', 'resume-edit-form') }}
+        <button form="resume-edit-form" class="button secondary" name="target_step" value="switch-template">Switch template</button>
+      </div>
+    {% endif %}
+    <div class="paper"><iframe title="Resume preview" sandbox src="{{ url_for('preview') }}"></iframe></div>
+  </section>
+</main>
+{% endblock %}

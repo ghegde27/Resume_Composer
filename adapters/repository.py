@@ -57,7 +57,8 @@ class SQLiteResumeRepository:
                     COALESCE(p.target_title, '') as target_title,
                     s.version_tag,
                     s.is_default,
-                    s.saved_at
+                    s.saved_at,
+                    s.config_json
                 FROM resume_snapshots s
                 JOIN profiles p ON s.profile_id = p.id
                 ORDER BY s.is_default DESC, s.saved_at DESC
@@ -72,7 +73,8 @@ class SQLiteResumeRepository:
                     target_title=r["target_title"],
                     version_tag=r["version_tag"],
                     is_default=bool(r["is_default"]),
-                    saved_at=str(r["saved_at"])
+                    saved_at=str(r["saved_at"]),
+                    template=json.loads(r["config_json"]).get("template")
                 ) for r in rows
             ]
 

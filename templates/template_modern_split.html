@@ -38,20 +38,8 @@ border-bottom: 1px solid #CBD5E1; padding-bottom: 2px; margin-top: 6px; margin-b
 
 {% block content %}
 <div class="split-layout">
-  {# Left Sidebar: Metrics, Skills, Education #}
+  {# Left Sidebar: Skills and Education #}
   <aside class="sidebar">
-    {% if config.show_metrics_strip and data.metrics_strip %}
-    <div class="sidebar-head">Key Highlights</div>
-    {% for m in data.metrics_strip %}
-    {% if m.value and m.label %}
-    <div class="sidebar-item">
-      <div style="font-weight: 800; font-size: 11pt; color: #2563EB;">{{ m.value }}</div>
-      <div style="font-size: 7.2pt; color: #64748B; text-transform: uppercase;">{{ m.label }}</div>
-    </div>
-    {% endif %}
-    {% endfor %}
-    {% endif %}
-
     {% if config.show_technical_skills and data.technical_skills %}
     <div class="sidebar-head">Technical Skills</div>
     {% for cat in data.technical_skills %}
@@ -72,9 +60,9 @@ border-bottom: 1px solid #CBD5E1; padding-bottom: 2px; margin-top: 6px; margin-b
     {% endfor %}
     {% endif %}
 
-    {% if config.show_education_certs and data.credentials %}
-    <div class="sidebar-head">Education & Certs</div>
-    {% for cred in data.credentials %}
+    {% if config.show_education and data.education %}
+    <div class="sidebar-head">Education</div>
+    {% for cred in data.education %}
     <div class="sidebar-item">
       <div class="sidebar-sub">{{ cred.title }}</div>
       <div style="font-size: 7.3pt; color: #64748B;">{{ cred.subtitle }}</div>

@@ -1,0 +1,112 @@
+{% extends "shell.html" %}
+{% from "fields.html" import token, input, checks, select_template with context %}
+{% block title %}Directory · Resume Composer{% endblock %}
+{% block content %}
+<main class="page">
+  <div class="page-heading">
+    <div><h1>User directory and upload</h1><p>Create a resume, import a PDF, or continue a draft.</p></div>
+    <form method="post" action="{{ url_for('open_editor') }}"{% if has_draft_content %} data-confirm="Open a blank editor and replace the current draft?"{% endif %}>
+      {{ token() }}
+      <button class="button secondary" type="submit">Open editor <span aria-hidden="true">↗</span></button>
+    </form>
+  </div>
+  <div class="start-grid">
+    <section class="panel new-panel">
+      <h2>Create new resume</h2>
+      <p>Pick a template and the sections to include. Starting fresh replaces the current draft.</p>
+      <form method="post" action="{{ url_for('new_resume') }}">
+        {{ token() }}
+        {{ select_template() }}
+        {{ checks('Sections to include', sections) }}
+        <button class="button primary" type="submit">Create new resume <span aria-hidden="true">→</span></button>
+      </form>
+    </section>
+    <section class="panel">
+      <h2>Import a PDF</h2>
+      <p>Extract resume details from a PDF and save the imported version locally.</p>
+      <form method="post" action="{{ url_for('import_resume') }}" enctype="multipart/form-data">
+        {{ token() }}
+        <label class="field">PDF resume <span class="hint">Up to 5 MB</span>
+          <input type="file" name="resume" accept=".pdf,application/pdf" required>
+        </label>
+        <button class="button secondary" type="submit">Import PDF</button>
+      </form>
+    </section>
+  </div>
+  <section class="panel" id="drafts">
+    <h2>Drafts</h2>
+    {% if saved_drafts %}
+      <div class="table-scroll">
+        <table>
+          <thead><tr><th scope="col">Resume</th><th scope="col">Template</th><th scope="col">Saved (UTC)</th><th scope="col">Actions</th></tr></thead>
+          <tbody>
+            {% for item in saved_drafts %}
+            <tr>
+              <td><strong>{{ item.label }}</strong></td>
+              <td>{{ template_label(item.template) }}</td>
+              <td><time datetime="{{ item.saved_at }}">{{ item.saved_at[:19] | replace('T', ' ') }}</time></td>
+              <td class="table-actions">
+                <form method="post" action="{{ url_for('continue_draft', draft_id=item.draft_id) }}"{% if has_unsaved_draft and item.draft_id != draft.saved_draft_id %} data-confirm="Switch drafts? Save the current draft first if you want to keep its latest changes."{% endif %}>
+                  {{ token() }}
+                  <button class="button small secondary" aria-label="Continue editing {{ item.label }}">Continue editing</button>
+                </form>
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% else %}
+      <p>No saved drafts yet. Use <strong>Save as draft</strong> in the editor to pick up where you left off.</p>
+    {% endif %}
+  </section>
+  <section class="panel" id="saved">
+    <h2>Saved resumes</h2>
+    {% if snapshots %}
+      <div class="table-scroll">
+        <table>
+          <thead><tr><th scope="col">Profile</th><th scope="col">JD or role</th><th scope="col">Template</th><th scope="col">Saved</th><th scope="col">Actions</th></tr></thead>
+          <tbody>
+            {% for item in snapshots %}
+            <tr>
+              <td><strong>{{ item.profile_name }}</strong>{% if item.is_default %} <span class="badge">Default</span>{% endif %}
+                {% if item.full_name or item.target_title %}<div class="hint">{{ [item.full_name, item.target_title] | select | join(' · ') }}</div>{% endif %}
+              </td>
+              <td>{{ item.version_tag }}</td>
+              <td>{{ template_label(item.template) }}</td>
+              <td><time datetime="{{ item.saved_at | replace(' ', 'T') }}">{{ item.saved_at[:16] }}</time></td>
+              <td class="table-actions">
+                <form method="post" action="{{ url_for('version', snapshot_id=item.snapshot_id, action='load') }}">{{ token() }}<button class="button small secondary">Load</button></form>
+                {% if not item.is_default %}
+                <form method="post" action="{{ url_for('version', snapshot_id=item.snapshot_id, action='default') }}">{{ token() }}<button class="button small ghost">Set default</button></form>
+                {% endif %}
+                <form method="post" data-confirm="Delete this saved resume version?" action="{{ url_for('version', snapshot_id=item.snapshot_id, action='delete') }}">{{ token() }}<button class="button small danger">Delete</button></form>
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% else %}
+      <p>No saved resumes yet.</p>
+    {% endif %}
+    <section class="save-resume" id="save-resume" aria-labelledby="save-resume-heading">
+      <h3 id="save-resume-heading">Save resume for JD</h3>
+      {% if active %}<p>Loaded version <strong>{{ active.profile_name }} · {{ active.version_tag }}</strong></p>{% endif %}
+      <form action="{{ url_for('store') }}" method="post">
+        {{ token() }}
+        <div class="field-grid">
+          {{ input('profile_name', 'Profile key', draft.profile_name) }}
+          {{ input('version_tag', 'JD or role label', draft.version_tag) }}
+        </div>
+        <label class="check"><input type="checkbox" name="make_default"> Make this the default resume</label>
+        {% if active %}<p class="hint">The profile key is used when saving a new version. An update uses the loaded profile.</p>{% endif %}
+        <div class="actions">
+          <button class="button primary" name="action" value="save">Save new resume</button>
+          {% if active %}<button class="button secondary" name="action" value="update">Update loaded resume</button>{% endif %}
+        </div>
+      </form>
+    </section>
+  </section>
+</main>
+{% endblock %}

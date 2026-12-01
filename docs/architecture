@@ -2,7 +2,7 @@
 
 ## Document Metadata
 * **System Name:** Executive Resume Studio
-* **Current Status:** Refactored Modular Prototype (Active Implementation in Streamlit)
+* **Current Status:** Flask application
 * **Design Author:** Senior Software Architect & Technical Reviewer
 * **Date:** September 30, 2026
 * **Target Audience:** Core Engineering Team, Technical Design Reviewers, Platform Maintainers
@@ -28,7 +28,7 @@ Senior technical professionals (such as Principal/Staff SDETs and Test Architect
 * **Deterministic PDF Engine:** Employs headless Chromium/Edge browsers via native CLI invocation to produce print-accurate A4 deliverables.
 
 ### High-Level Architecture
-The system adopts an isolated Layered Ports and Adapters (Hexagonal) pattern. Domain models enforced through Pydantic v2 sit at the center, insulated from concrete infrastructure (SQLite database, `pypdf` text parsing, Jinja2 templating, and headless browser PDF rendering). Streamlit acts strictly as an interactive presentation entry point.
+The system adopts an isolated Layered Ports and Adapters (Hexagonal) pattern. Domain models enforced through Pydantic v2 sit at the center, insulated from concrete infrastructure (SQLite database, `pypdf` text parsing, Jinja2 templating, and headless browser PDF rendering). Flask serves the directory, guided editor, and preview.
 
 ---
 
@@ -45,7 +45,7 @@ The system adopts an isolated Layered Ports and Adapters (Hexagonal) pattern. Do
 ### Non-Goals
 * **NG1 - Multi-Tenant Authentication:** The current system does not provide multi-user identity management, JWT verification, role-based access control (RBAC), or secure cloud session isolation.
 * **NG2 - Cloud Object Storage:** Resumes, snapshots, and avatar images (encoded as Base64 strings) are stored directly inside SQLite rather than Amazon S3, Google Cloud Storage, or external CDNs.
-* **NG3 - Distributed Job Queuing:** Asynchronous task processing (e.g., Celery, RabbitMQ) for PDF generation is out of scope; rendering occurs synchronously within the local Streamlit worker process.
+* **NG3 - Distributed Job Queuing:** Asynchronous task processing (e.g., Celery, RabbitMQ) for PDF generation is out of scope; rendering occurs synchronously inside the Flask request.
 * **NG4 - OCR / Non-Text PDF Ingestion:** Scanned image PDFs that lack embedded text layers cannot be extracted by the rule-based `pypdf` pipeline. Full Optical Character Recognition (OCR) is outside the design boundaries.
 
 ---
@@ -69,7 +69,7 @@ The system adopts an isolated Layered Ports and Adapters (Hexagonal) pattern. Do
   * Must expose dynamic controls for `font_family`, `base_font_size`, `line_height`, `text_color`, `heading_color`, and `accent_color`.
   * Must inject values into CSS `:root` variables in `base.html`, cascading cleanly through child themes.
 * **FR-5: Live Preview & Compilation:**
-  * Must display live HTML preview using `st.iframe`.
+  * Must display live HTML preview in a browser iframe.
   * Must compile HTML to A4 PDF using local headless Chromium-based browsers without headers, footers, or margins added by the browser.
 
 ### Non-Functional Requirements
@@ -83,7 +83,7 @@ The system adopts an isolated Layered Ports and Adapters (Hexagonal) pattern. Do
   * Embedded SQLite storage accommodates thousands of resume drafts locally without performance degradation.
 * **Availability & Reliability:**
   * The application must gracefully trap `sqlite3.OperationalError` (missing migrations) and render non-fatal UI warning messages for unsupported file formats.
-  * Browser failure during PDF generation must not crash the Streamlit parent process.
+  * Browser failure during PDF generation must not crash the Flask server.
 * **Security:**
   * Strict boundary enforcement on uploaded payload sizes.
   * System utilizes temporary directories (`tempfile.TemporaryDirectory`) for file writing and automatically cleans up HTML and PDF artifacts post-generation.
@@ -103,14 +103,14 @@ The system adopts an isolated Layered Ports and Adapters (Hexagonal) pattern. Do
 
 ### Components & Services
 Based strictly on the provided materials, the codebase exists as a modularized Python project:
-1. `app.py`: Streamlit entry point coordinating session state, sidebar controls, tabbed forms, database calls, and print dispatch.
-2. `domain/models.py`: Pydantic v2 schemas: `ContactInfo`, `MetricHighlight`, `SkillCategory`, `ExperienceItem`, `CredentialItem`, `ResumePayload`, `StyleConfig`, `UIConfig`, `ResumeSnapshotMetadata`.
+1. `flask_impl/__init__.py` defines the app factory and routes for the directory, editor, storage, and PDF export.
+2. `domain/models.py`: Pydantic v2 schemas: `ContactInfo`, `SkillCategory`, `ExperienceItem`, `EducationItem`, `ResumePayload`, `StyleConfig`, `UIConfig`, `ResumeSnapshotMetadata`.
 3. `core/exceptions.py`: Application-level exceptions (`FileSizeLimitExceededError`, `UnsupportedFileTypeError`, `PDFParsingError`, `RenderingEngineNotFoundError`).
 4. `core/ports.py`: Protocols (`IResumeRepository`, `IPDFRenderer`, `IResumeParser`).
 5. `adapters/repository.py`: `SQLiteResumeRepository` managing embedded tables and JSON column payloads.
 6. `adapters/parser.py`: `PDFResumeParser` wrapping `pypdf.PdfReader` with regex extraction rules.
 7. `adapters/pdf_engine.py`: `HeadlessBrowserPDFRenderer` inspecting host paths for Chrome/Edge and issuing CLI execution.
-8. `ui/state.py` & `ui/components.py`: State hydration routines and Streamlit rendering tabs.
+8. `flask_impl/drafts.py` persists browser drafts in a separate SQLite database. `flask_impl/editor.py` handles editor form data and settings.
 9. `templates/`: Jinja2 template tree consisting of `base.html` and 4 concrete child templates.
 
 ### Databases & Schema
@@ -134,13 +134,13 @@ Based strictly on the provided materials, the codebase exists as a modularized P
 ### Data Flows
 1. **Upload/Parse Flow:** `File Uploader` $\rightarrow$ `PDFResumeParser.validate_file()` $\rightarrow$ `PdfReader` text extraction $\rightarrow$ Regex pattern matcher $\rightarrow$ `ResumePayload` $\rightarrow$ `SQLiteResumeRepository.save()` $\rightarrow$ Form State Hydration.
 2. **Editing/Saving Flow:** Form Inputs $\rightarrow$ UI Model Mutation $\rightarrow$ `SQLiteResumeRepository.update()` or `.save()`.
-3. **Compilation Flow:** `ResumePayload` + `UIConfig` $\rightarrow$ Jinja2 Hydration (`templates/base.html` + selected theme) $\rightarrow$ HTML String $\rightarrow$ `st.iframe()` & `HeadlessBrowserPDFRenderer.render()` $\rightarrow$ PDF bytes $\rightarrow$ `st.download_button()`.
+3. **Compilation Flow:** `ResumePayload` + `UIConfig` $\rightarrow$ Jinja2 Hydration (`templates/base.html` + selected theme) $\rightarrow$ HTML String $\rightarrow$ the browser preview and `HeadlessBrowserPDFRenderer.render()` $\rightarrow$ PDF bytes $\rightarrow$ a Flask PDF download response.
 
 ### Deployment Model
-Locally hosted Python virtual environment executing via `streamlit run app.py`.
+Locally hosted Python virtual environment executing via `python -m flask --app flask_impl run`.
 
 ### Known Limitations in Existing Implementation
-1. **Synchronous Subprocess Blocking:** Calling the browser binary via `subprocess.run` blocks the Streamlit thread until the print job returns.
+1. **Synchronous Subprocess Blocking:** Calling the browser binary via `subprocess.run` blocks the Flask request until the print job returns.
 2. **Brittle Heuristic Regex Parser:** Extraction relies on line index ordering and keyword lookups (`professional experience`, `education & certifications`). Unconventional multi-column resume PDFs can cause missed fields or malformed bullets.
 3. **Unindexed Data Blobs:** Resume content is stored as serialized JSON strings (`payload_json`), preventing SQL-level searchability on individual skills or companies.
 4. **Base64 Photo Storage:** Embedding headshots as Base64 strings directly inside `payload_json` inflates database page caches.
@@ -158,7 +158,7 @@ To transition this prototype into a robust architecture while respecting existin
 
    +--------------------------------------------------------+
    |                  Presentation Layer                    |
-   |  Streamlit UI (Tabs, Sidebar Controls, State Adapter)  |
+   |  Flask UI (Directory, Guided Editor, Preview)  |
    +---------------------------+----------------------------+
                                |
                                v
@@ -191,7 +191,7 @@ To transition this prototype into a robust architecture while respecting existin
 * **Outputs:** Persisted database IDs, snapshot metadata lists (`List[ResumeSnapshotMetadata]`), deserialized snapshot dictionaries.
 * **Dependencies:** Standard library `sqlite3`, `json`, `datetime`.
 * **Failure Behavior:** Wraps database calls; ensures rollback on write errors; handles legacy database migrations via PRAGMA inspection.
-* **Scaling Considerations:** Uses `sqlite3.Row` for memory-efficient cursor fetching. Database access is sequential within the single Streamlit process.
+* **Scaling Considerations:** Uses `sqlite3.Row` for memory-efficient cursor fetching. SQLite handles concurrent access to the local database.
 
 #### 3. Templating & Compilation Pipeline (`Jinja2` + `HeadlessBrowserPDFRenderer`)
 * **Responsibility:** Hydrate DOM structures using template inheritance (`base.html`), bind user-defined CSS variables, compile HTML to A4 PDF deliverables using headless Chromium.
@@ -206,66 +206,125 @@ To transition this prototype into a robust architecture while respecting existin
 
 ---
 
-## 6. Architecture Diagram
+## 6. Resume Workflow
+
+The directory is the entry point for creating, importing, and reopening resumes. The editor keeps a working draft for the current browser. **Save as draft** saves a checkpoint with the last editor step, and **Save resume for JD** creates or updates a resume version in the directory.
 
 ```mermaid
 flowchart TD
-    subgraph Client_Presentation["Presentation Layer (Streamlit)"]
-        UI_Directory["User Directory & Upload View"]
-        UI_Editor["Multi-Tab Form Editor"]
-        UI_Sidebar["Sidebar Theme & Style Controls"]
-        UI_Preview["Live Preview (st.iframe)"]
-        State["Session State Bridge (ui/state.py)"]
+    Start([Open Resume Composer]) --> Directory["Directory · GET /"]
+    Session["Signed browser session identifies the active draft and saved drafts"]
+
+    subgraph Entry["Start or reopen a resume"]
+        Blank["Open editor<br/>Start with blank fields"]
+        New["Create new resume<br/>Choose a template and optional sections"]
+        Import["Import a PDF<br/>Validate file type and 5 MB limit, then parse"]
+        Imported["Save the imported resume as a default version"]
+        Continue["Continue editing a saved draft"]
+        Match{"Is this the active draft?"}
+        Restore["Restore the saved checkpoint"]
+        Load["Load a saved resume version"]
+        Resume["Editor navigation opens the last active step"]
+        ImportError["Show the import error"]
     end
 
-    subgraph Core_Domain["Core Domain & Contracts"]
-        P_Repo["IResumeRepository (Port)"]
-        P_Parser["IResumeParser (Port)"]
-        P_Print["IPDFRenderer (Port)"]
-        Model_Payload["ResumePayload (Pydantic v2)"]
-        Model_Config["UIConfig & StyleConfig"]
+    subgraph Editing["Edit and resume"]
+        Editor["Editor · GET /edit/:step"]
+        Steps["Contact and optional summary<br/>Technical or leadership skills<br/>Employment history with From and To dates<br/>Education and template settings"]
+        Submit["Submit the current step"]
+        Valid{"Are the form values valid?"}
+        FormError["Show the validation error"]
+        Action{"Which editor action was submitted?"}
+        Navigate["Apply changes, Back, Next, or select a section"]
+        SaveDraft["Save as draft<br/>Create or update this draft checkpoint"]
+        Finish["Finish editing and remove the saved draft checkpoint"]
+        Return["Return to the directory"]
     end
 
-    subgraph Adapters["Infrastructure Adapters"]
-        Parser["PDFResumeParser (adapters/parser.py)"]
-        Repo["SQLiteResumeRepository (adapters/repository.py)"]
-        PDFEngine["HeadlessBrowserPDFRenderer (adapters/pdf_engine.py)"]
-        Jinja["Jinja2 Template Engine"]
+    subgraph Versions["Save and manage resume versions"]
+        SaveJD["Save resume for JD<br/>Enter a profile key and optional JD or role label"]
+        WriteVersion["Save a new version or update the loaded version"]
+        Manage["Saved resume actions<br/>Load, set default, or delete"]
     end
 
-    subgraph Storage_And_OS["Storage & Host OS"]
-        DB[(resumes.db - SQLite)]
-        Templates["Template Tree (base.html + themes)"]
-        Browser["Chromium / Chrome / Edge CLI"]
-        File_System["Temporary Directory (File I/O)"]
+    subgraph Output["Preview and PDF export"]
+        Export["Save current edits and request PDF"]
+        Render["Render the active resume with its selected Jinja template"]
+        Preview["Display HTML in the preview iframe"]
+        Print["Render PDF with headless Chromium"]
+        Printed{"Did PDF rendering succeed?"}
+        Download["Download the PDF"]
+        ExportError["Show PDF export guidance"]
     end
 
-    %% Wiring
-    UI_Directory -->|Upload File <= 5MB| Parser
-    Parser -->|Validate & Parse| Model_Payload
-    Parser -.->|Implements| P_Parser
+    subgraph Storage["Local SQLite storage"]
+        ActiveDB[("Flask draft database<br/>Active draft per browser")]
+        SavedDB[("Flask draft database<br/>Saved draft checkpoints per browser")]
+        ResumeDB[("resumes.db<br/>Profiles and saved versions")]
+    end
 
-    UI_Editor <-->|Hydrate / Mutate| State
-    State <--> Model_Payload
-    State <--> Model_Config
+    Start -.-> Session
+    Session -.-> ActiveDB
+    Session -.-> SavedDB
 
-    UI_Sidebar -->|Update CSS Variables & Toggles| Model_Config
+    Directory --> Blank --> Editor
+    Directory --> New --> Editor
+    Blank -.-> ActiveDB
+    New -.-> ActiveDB
+    Directory --> Import
+    Import -->|Success| Imported --> Editor
+    Import -->|Rejected or unreadable| ImportError --> Directory
+    Imported -.-> ResumeDB
+    Imported -.-> ActiveDB
+    Directory --> Continue --> Match
+    Match -->|Yes| Resume --> Editor
+    Match -->|No| Restore --> Editor
+    SavedDB -.->|Read checkpoint| Restore
+    Restore -.->|Set active draft| ActiveDB
+    Directory --> Resume
+    Directory --> Manage
+    Manage --> Load --> Editor
+    Load -.-> ActiveDB
+    Manage -->|Set default or delete| ResumeDB
+    ResumeDB -.->|List saved versions| Directory
+    SavedDB -.->|List saved drafts| Directory
 
-    UI_Editor -->|Save / Update Snapshot| Repo
-    Repo -.->|Implements| P_Repo
-    Repo <-->|Read / Write SQL + JSON| DB
+    Editor --> Steps --> Submit --> Valid
+    Valid -->|No| FormError --> Editor
+    Valid -->|Yes| Action
+    Action --> Navigate --> Editor
+    Navigate -.->|Save changes and destination step| ActiveDB
+    Action --> SaveDraft --> Editor
+    SaveDraft -.->|Save content, settings, and current step| SavedDB
+    SaveDraft -.-> ActiveDB
+    Action --> Finish --> Directory
+    Finish -.->|Keep the finished resume active| ActiveDB
+    Finish -.->|Remove the checkpoint| SavedDB
+    Action --> Return --> Directory
+    Return -.->|Save current changes| ActiveDB
 
-    State -->|Dump Schemas| Jinja
-    Templates -->|Inherit base.html| Jinja
-    Jinja -->|HTML Output| UI_Preview
-    Jinja -->|HTML Output| File_System
+    Directory --> SaveJD --> WriteVersion --> Directory
+    ActiveDB -.->|Read current draft| WriteVersion
+    WriteVersion -.-> ResumeDB
 
-    UI_Preview -->|Trigger Print| PDFEngine
-    PDFEngine -.->|Implements| P_Print
-    File_System -->|Read HTML / Write PDF| Browser
-    Browser -->|Generate PDF Bytes| PDFEngine
-    PDFEngine -->|Download Button| Client_Presentation
-7. Data Models & Database SchemaPydantic Domain SpecificationPython# Contact Information
+    Editor -->|Request preview| Render
+    Action -->|Download PDF| Export --> Render
+    Export -.->|Save current edits| ActiveDB
+    ActiveDB -.->|Use latest saved form values| Render
+    Render -->|Preview request| Preview
+    Render -->|PDF request| Print --> Printed
+    Printed -->|Yes| Download
+    Printed -->|No| ExportError --> Editor
+```
+
+The active draft holds the current resume data, template, section settings, editing step, and any loaded version or saved draft identifier. Flask stores the active draft and saved checkpoints in its instance database. The browser session links the user to those records after a server restart. Saved resume versions use a separate database and appear in the same directory as the drafts.
+
+## 7. Data Models & Database Schema
+
+### Pydantic Domain Specification
+
+```text
+# Contact Information
 ContactInfo:
   name: str
   title: str
@@ -331,7 +390,12 @@ UIConfig:
   show_experience: bool = True
   show_education_certs: bool = True
   styles: StyleConfig = Field(default_factory=StyleConfig)
-Relational Schema (DDL)SQLCREATE TABLE IF NOT EXISTS profiles (
+```
+
+### Relational Schema
+
+```sql
+CREATE TABLE IF NOT EXISTS profiles (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     profile_name TEXT UNIQUE NOT NULL,
     full_name TEXT,
@@ -353,5 +417,9 @@ CREATE TABLE IF NOT EXISTS resume_snapshots (
 
 CREATE INDEX IF NOT EXISTS idx_snapshots_profile_id ON resume_snapshots(profile_id);
 CREATE INDEX IF NOT EXISTS idx_snapshots_default ON resume_snapshots(is_default);
-8. Template Inheritance & CSS Injection DesignTo satisfy maintainability and visual flexibility, the rendering layer avoids repeating semantic HTML across multiple files. Instead, it relies on Jinja2 inheritance via a root template (templates/base.html).CSS Variables Mapping StrategyCSS VariableSource Model FieldDefault ValueTarget Scope--font-mainconfig.styles.font_family'Inter'Global font family--font-size-baseconfig.styles.base_font_size'8.8pt'Body text and bullet points--line-heightconfig.styles.line_height1.45Global body line spacing--color-textconfig.styles.text_color'#1E293B'Primary body copy--color-headingconfig.styles.heading_color'#0F172A'Headers, company names, titles--color-accentconfig.styles.accent_color'#2563EB'Bullets, badges, left accents--heading-weightconfig.styles.font_weight_headings'700'All h1, h2, h3 tagsTemplate Extension Architecturebase.html:Declares @page { size: A4; margin: {% block page_margin %}12mm 14mm{% endblock %}; }.Establishes reset rules: box-sizing: border-box, standard zero margin/padding.Loads Google Fonts dynamically based on config.styles.font_family.Establishes layout blocks: {% block header %}, {% block content %}, and individual section overrides ({% block experience_section %}, etc.).Child Themes:template_executive_portfolio.html: Injects custom styles for circular avatar images and pill badges.template_executive_navy.html: Restyles the header block into a high-contrast dark card while preserving base section layouts.template_modern_split.html: Overrides {% block content %} entirely with a two-column grid (display: grid; grid-template-columns: 200px 1fr).template_minimal_swiss.html: Strips out colored badge styles, substituting simple horizontal rules and text-only badge listings for maximum ATS parsing accuracy.9. Error Handling & Edge CasesScenarioComponent InvolvedHandling / Resolution StrategyUpload $> 5\text{ MB}$PDFResumeParserFile validation checks byte size immediately. Raises FileSizeLimitExceededError. UI catches it and displays st.error("File exceeds maximum allowed upload limit of 5.0 MB"). Stream processing is aborted.Corrupted / Non-PDF UploadPDFResumeParserInspects file extension and wraps PdfReader in a try/except block. Raises UnsupportedFileTypeError or PDFParsingError. UI displays error banner.Missing Chromium BinaryHeadlessBrowserPDFRendererSearches a prioritized list of executable names across Linux, macOS, and Windows. If none resolve, raises RenderingEngineNotFoundError. The UI displays a guidance banner instructing the user to install a Chromium-based browser.Legacy Database Recordsui/state.pyOlder JSON snapshots lacking styles are intercepted during dictionary load. Missing keys are populated using default StyleConfig().model_dump(), preventing Jinja UndefinedError crashes.Simultaneous Default FlagsSQLiteResumeRepositoryWhen make_default=True, repository issues UPDATE resume_snapshots SET is_default = 0 before inserting or updating the target row.10. Operational & Security ConsiderationsLocal Sandboxing & File CleanupPDF print rendering involves disk I/O. The system creates isolated temporary working folders via Python's tempfile.TemporaryDirectory().Input HTML and compiled PDF artifacts are removed when context managers exit, preventing unbounded disk growth on the host machine.Memory GuardrailsEnforcing the $5\text{ MB}$ threshold limits heap allocation during PDF object tree parsing.Headshot uploads are converted directly into Base64 strings. (Note: For high-volume production, these should transition from Base64 JSON embeddings to separate file paths on disk).ATS Optimization SafeguardsAll templates enforce standard system font fallbacks (-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif).Text colors avoid low-contrast gray scales ($< 4.5:1$ contrast ratio), ensuring legibility for both algorithmic OCR scanners and human reviewers.Text extraction layers preserve natural document flow order (Top-to-Bottom, Left-to-Right).11. Implementation Verification & Acceptance ChecklistTo verify that an environment is correctly configured:Environment Setup:Bashpip install -r requirements.txt
-Database Smoke Test:Launch application: streamlit run app.py.Verify resumes.db is initialized and tables profiles and resume_snapshots are created.Upload Guardrail Test:Attempt uploading a PDF $\ge 5.1\text{ MB}$. Confirm the application rejects the file with a clear validation error banner.Upload an engineering resume $\le 5\text{ MB}$. Confirm Contact, Experience, and Skills populate into form tabs.Style Mutability Test:Modify the font family to Roboto, change accent color to #059669 (Emerald), and inspect the live iframe preview. Confirm that CSS variables update.Headless Compilation Test:Click Compile Print PDF. Verify that the headless browser runs without error, generates a downloadable binary, and preserves selected typography and margins.
+```
+
+## 8. Template Inheritance & CSS Injection Design
+
+To satisfy maintainability and visual flexibility, the rendering layer avoids repeating semantic HTML across multiple files. Instead, it relies on Jinja2 inheritance via a root template (templates/base.html).CSS Variables Mapping StrategyCSS VariableSource Model FieldDefault ValueTarget Scope--font-mainconfig.styles.font_family'Inter'Global font family--font-size-baseconfig.styles.base_font_size'8.8pt'Body text and bullet points--line-heightconfig.styles.line_height1.45Global body line spacing--color-textconfig.styles.text_color'#1E293B'Primary body copy--color-headingconfig.styles.heading_color'#0F172A'Headers, company names, titles--color-accentconfig.styles.accent_color'#2563EB'Bullets, badges, left accents--heading-weightconfig.styles.font_weight_headings'700'All h1, h2, h3 tagsTemplate Extension Architecturebase.html:Declares @page { size: A4; margin: {% block page_margin %}12mm 14mm{% endblock %}; }.Establishes reset rules: box-sizing: border-box, standard zero margin/padding.Loads Google Fonts dynamically based on config.styles.font_family.Establishes layout blocks: {% block header %}, {% block content %}, and individual section overrides ({% block experience_section %}, etc.).Child Themes:template_executive_portfolio.html: Injects custom styles for circular avatar images and pill badges.template_executive_navy.html: Restyles the header block into a high-contrast dark card while preserving base section layouts.template_modern_split.html: Overrides {% block content %} entirely with a two-column grid (display: grid; grid-template-columns: 200px 1fr).template_minimal_swiss.html: Strips out colored badge styles, substituting simple horizontal rules and text-only badge listings for maximum ATS parsing accuracy.9. Error Handling & Edge CasesScenarioComponent InvolvedHandling / Resolution StrategyUpload $> 5\text{ MB}$PDFResumeParserFile validation checks byte size immediately. Raises FileSizeLimitExceededError. The upload route displays a validation error. Stream processing is aborted.Corrupted / Non-PDF UploadPDFResumeParserInspects file extension and wraps PdfReader in a try/except block. Raises UnsupportedFileTypeError or PDFParsingError. UI displays error banner.Missing Chromium BinaryHeadlessBrowserPDFRendererSearches a prioritized list of executable names across Linux, macOS, and Windows. If none resolve, raises RenderingEngineNotFoundError. The UI displays a guidance banner instructing the user to install a Chromium-based browser.Legacy Database Recordsflask_impl/drafts.pyOlder snapshots without a style configuration use the defaults from StyleConfig.Simultaneous Default FlagsSQLiteResumeRepositoryWhen make_default=True, repository issues UPDATE resume_snapshots SET is_default = 0 before inserting or updating the target row.10. Operational & Security ConsiderationsLocal Sandboxing & File CleanupPDF print rendering involves disk I/O. The system creates isolated temporary working folders via Python's tempfile.TemporaryDirectory().Input HTML and compiled PDF artifacts are removed when context managers exit, preventing unbounded disk growth on the host machine.Memory GuardrailsEnforcing the $5\text{ MB}$ threshold limits heap allocation during PDF object tree parsing.Headshot uploads are converted directly into Base64 strings. (Note: For high-volume production, these should transition from Base64 JSON embeddings to separate file paths on disk).ATS Optimization SafeguardsAll templates enforce standard system font fallbacks (-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif).Text colors avoid low-contrast gray scales ($< 4.5:1$ contrast ratio), ensuring legibility for both algorithmic OCR scanners and human reviewers.Text extraction layers preserve natural document flow order (Top-to-Bottom, Left-to-Right).11. Implementation Verification & Acceptance ChecklistTo verify that an environment is correctly configured:Environment Setup:Bashpip install -r requirements.txt
+Database Smoke Test:Launch application: python -m flask --app flask_impl run. Verify resumes.db is initialized and tables profiles and resume_snapshots are created.Upload Guardrail Test:Attempt uploading a PDF $\ge 5.1\text{ MB}$. Confirm the application rejects the file with a clear validation error banner.Upload an engineering resume $\le 5\text{ MB}$. Confirm Contact, Experience, and Skills populate in the editor.Style Mutability Test:Modify the font family to Roboto, change accent color to #059669 (Emerald), and inspect the live iframe preview. Confirm that CSS variables update.Headless Compilation Test:Click Download PDF. Verify that the headless browser runs without error, generates a downloadable binary, and preserves selected typography and margins.

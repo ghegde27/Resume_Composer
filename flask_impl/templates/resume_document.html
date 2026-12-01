@@ -1,0 +1,28 @@
+{% extends resume_template %}
+{% block title %}{{ data.header.name or 'Resume' }}{% endblock %}
+{% block styles %}
+{{ super() }}
+body { font-family: var(--font-main); }
+@media screen { body { padding: clamp(10px, 3vw, 24px); } }
+{% endblock %}
+{% block header %}
+{% set header = data.header %}
+{% set executive = config.template in ('template_executive_portfolio.html', 'template_executive_navy.html') %}
+{% if header.name or header.title or header.location or header.phone or header.email or photo or linkedin or github %}
+<header class="header-container" style="display:flex; align-items:center; justify-content:space-between; gap:12px; padding:{{ '14px' if executive else '0 0 8px' }}; margin-bottom:12px; border-bottom:2px solid var(--color-accent);">
+  {% if photo %}<img src="{{ photo }}" alt="Profile photo" style="width:64px;height:64px;object-fit:cover;border-radius:50%;">{% endif %}
+  <div style="flex:1;">
+    {% if header.name %}<h1 style="font-size:19pt;line-height:1.12;margin:0;color:{{ '#ffffff' if executive else 'var(--color-heading)' }};">{{ header.name }}</h1>{% endif %}
+    {% if header.title %}<div style="margin-top:3px;font-weight:700;color:{{ '#bfdbfe' if executive else 'var(--color-accent)' }};">{{ header.title }}</div>{% endif %}
+  </div>
+  <div style="font-size:8.2pt;text-align:right;line-height:1.5;">
+    {% if header.location %}<div>{{ header.location }}</div>{% endif %}
+    {% if header.phone %}<div>{{ header.phone }}</div>{% endif %}
+    {% if header.email %}<div>{{ header.email }}</div>{% endif %}
+    {% if linkedin %}<a style="color:inherit;" href="{{ linkedin }}">LinkedIn</a>{% endif %}
+    {% if linkedin and github %} · {% endif %}
+    {% if github %}<a style="color:inherit;" href="{{ github }}">GitHub</a>{% endif %}
+  </div>
+</header>
+{% endif %}
+{% endblock %}

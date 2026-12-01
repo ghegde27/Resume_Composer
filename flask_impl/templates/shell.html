@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}Resume Composer{% endblock %}</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='studio.css') }}">
+  <script defer src="{{ url_for('static', filename='editor.js') }}"></script>
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="{{ url_for('directory') }}"><span class="brand-mark" aria-hidden="true"></span> Resume Composer</a>
+    <nav aria-label="Main navigation">
+      <a href="{{ url_for('directory') }}"{% if request.endpoint == 'directory' %} aria-current="page"{% endif %}>Directory</a>
+      <a href="{{ url_for('active_editor') }}"{% if request.endpoint == 'edit' %} aria-current="page"{% endif %}>Editor</a>
+    </nav>
+  </header>
+  {% with messages = get_flashed_messages(with_categories=true) %}
+  {% if messages %}
+    <div class="notices">
+    {% for category, message in messages %}
+      <p class="notice {{ category }}" role="{{ 'alert' if category == 'error' else 'status' }}">{{ message }}</p>
+    {% endfor %}
+    </div>
+  {% endif %}
+  {% endwith %}
+  {% block content %}{% endblock %}
+</body>
+</html>
