@@ -1,0 +1,69 @@
+{% macro token() %}
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+{% endmacro %}
+
+{% macro input(name, label, value='', type='text') %}
+<label class="field">{{ label }}<input type="{{ type }}" name="{{ name }}" value="{{ value }}"></label>
+{% endmacro %}
+
+{% macro textarea(name, label, value='', rows=4) %}
+<label class="field">{{ label }}<textarea name="{{ name }}" rows="{{ rows }}">{{ value }}</textarea></label>
+{% endmacro %}
+
+{% macro checks(legend, options, config=none) %}
+<fieldset>
+  <legend>{{ legend }}</legend>
+  <div class="checkbox-grid">
+    {% for field, label in options.items() %}
+    <label class="check"><input type="checkbox" name="{{ field }}"{% if not config or config | attr(field) %} checked{% endif %}> {{ label }}</label>
+    {% endfor %}
+  </div>
+</fieldset>
+{% endmacro %}
+
+{% macro select_template(current=none, name="template", form=none) %}
+<label class="field">Resume template
+  <select name="{{ name }}"{% if form %} form="{{ form }}"{% endif %}>
+    {% for value, label in templates.items() %}
+    <option value="{{ value }}"{% if current == value %} selected{% endif %}>{{ label }}</option>
+    {% endfor %}
+  </select>
+</label>
+{% endmacro %}
+
+{% macro row(kind, item=none) %}
+<div class="entry" data-entry>
+  <div class="field-grid">
+    {% if kind in ('technical_skills', 'leadership_skills') %}
+      {{ input(kind ~ '_category', 'Category', item.category if item else '') }}
+      {{ input(kind ~ '_badges', 'Skills (comma-separated)', item.badges | join(', ') if item else '') }}
+    {% elif kind == 'experience' %}
+      {{ input('experience_company', 'Company', item.company if item else '') }}
+      {{ input('experience_role', 'Role', item.role if item else '') }}
+      {{ input('experience_location', 'Location', item.location if item else '') }}
+      {% set from_date, to_date, previous_period = experience_dates(item.period if item else '') %}
+      {{ input('experience_from', 'From', from_date, 'date') }}
+      {{ input('experience_to', 'To', to_date, 'date') }}
+      <input type="hidden" name="experience_period" value="{{ previous_period }}">
+    {% elif kind == 'education' %}
+      {{ input('education_title', 'Degree', item.title if item else '') }}
+      {{ input('education_subtitle', 'Institution', item.subtitle if item else '') }}
+    {% endif %}
+  </div>
+  {% if kind == 'experience' %}
+    {% if previous_period %}<p class="hint">Saved period: {{ previous_period }}</p>{% endif %}
+    {{ textarea('experience_bullets', 'Achievements (one per line)', item.bullets | join('\n') if item else '') }}
+  {% endif %}
+  <button type="button" class="button small danger" data-remove>Remove entry</button>
+</div>
+{% endmacro %}
+
+{% macro entries(kind, items, button) %}
+<div class="entries" data-entries>
+  <div data-list>
+    {% for item in items %}{{ row(kind, item) }}{% else %}{{ row(kind) }}{% endfor %}
+  </div>
+  <template>{{ row(kind) }}</template>
+  <button type="button" class="button secondary small" data-add><span aria-hidden="true">+</span> {{ button }}</button>
+</div>
+{% endmacro %}

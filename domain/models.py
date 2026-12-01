@@ -1,5 +1,5 @@
-from pydantic import BaseModel, Field
-from typing import List, Optional, Dict, Any
+from pydantic import AliasChoices, BaseModel, Field
+from typing import List, Optional
 
 class ContactInfo(BaseModel):
     name: str = ""
@@ -10,10 +10,6 @@ class ContactInfo(BaseModel):
     linkedin: str = ""
     github: str = ""
     photo_base64: Optional[str] = None
-
-class MetricHighlight(BaseModel):
-    value: str
-    label: str
 
 class SkillCategory(BaseModel):
     category: str
@@ -26,20 +22,20 @@ class ExperienceItem(BaseModel):
     period: str = ""
     bullets: List[str] = Field(default_factory=list)
 
-class CredentialItem(BaseModel):
+class EducationItem(BaseModel):
     title: str
     subtitle: str = ""
 
 class ResumePayload(BaseModel):
     header: ContactInfo = Field(default_factory=ContactInfo)
-    metrics_strip: List[MetricHighlight] = Field(default_factory=list)
     summary: str = ""
     technical_skills: List[SkillCategory] = Field(default_factory=list)
     leadership_skills: List[SkillCategory] = Field(default_factory=list)
     experience: List[ExperienceItem] = Field(default_factory=list)
-    credentials: List[CredentialItem] = Field(default_factory=list)
-from pydantic import BaseModel, Field
-from typing import List, Optional
+    education: List[EducationItem] = Field(
+        default_factory=list, validation_alias=AliasChoices("education", "credentials")
+    )
+
 
 class StyleConfig(BaseModel):
     font_family: str = "Inter"
@@ -51,15 +47,17 @@ class StyleConfig(BaseModel):
     font_weight_headings: str = "700"
 
 class UIConfig(BaseModel):
+    template: str = "template_executive_portfolio.html"
     show_photo: bool = True
     show_linkedin: bool = True
     show_github: bool = True
-    show_metrics_strip: bool = True
     show_summary: bool = True
     show_technical_skills: bool = True
     show_leadership_skills: bool = True
     show_experience: bool = True
-    show_education_certs: bool = True
+    show_education: bool = Field(
+        default=True, validation_alias=AliasChoices("show_education", "show_education_certs")
+    )
     styles: StyleConfig = Field(default_factory=StyleConfig)
 
 
@@ -73,3 +71,4 @@ class ResumeSnapshotMetadata(BaseModel):
     version_tag: str
     is_default: bool
     saved_at: str
+    template: Optional[str] = None

@@ -2,7 +2,7 @@ import re
 from io import BytesIO
 from typing import List, Optional
 from pypdf import PdfReader
-from domain.models import ResumePayload, ContactInfo, SkillCategory, ExperienceItem, CredentialItem
+from domain.models import ResumePayload, ContactInfo, SkillCategory, ExperienceItem, EducationItem
 from core.exceptions import FileSizeLimitExceededError, UnsupportedFileTypeError, PDFParsingError
 
 MAX_FILE_SIZE_BYTES = 5 * 1024 * 1024  # Strict 5 MB Boundary
@@ -101,17 +101,22 @@ class PDFResumeParser:
             if current_exp:
                 experiences.append(current_exp)
 
-        edu_raw = extract_section(
-            ["education & certifications", "education", "certifications"],
-            ["languages", "interests", "skills"]
-        )
-        creds: List[CredentialItem] = []
-        if edu_raw:
-            for l in [x.strip() for x in edu_raw.splitlines() if x.strip()]:
-                cl = re.sub(r'^[\u2022\u25b8\*\-\d\.]+\s*', '', l)
-                if cl:
-                    parts = [p.strip() for p in re.split(r'[—|\-,]', cl, maxsplit=1)]
-                    creds.append(CredentialItem(title=parts[0], subtitle=parts[1] if len(parts) > 1 else ""))
+        education: List[EducationItem] = []
+        education_heading = re.search(r"^\s*education[ \t]*:?[ \t]*$", raw_text, re.I | re.M)
+        if education_heading:
+            education_text = raw_text[education_heading.end():]
+            education_text = re.split(
+                r"^[ \t]*(?:certifications?|credentials|licenses|languages|interests|skills|projects|"
+                r"awards|(?:professional )?experience|employment|work history)[ \t]*:?[ \t]*$",
+                education_text, maxsplit=1, flags=re.I | re.M,
+            )[0]
+            for line in education_text.splitlines():
+                entry = line.strip().lstrip("•▸*- ").strip()
+                if entry:
+                    parts = re.split(r"\s*[—|,]\s*|\s+-\s+", entry, maxsplit=1)
+                    education.append(EducationItem(
+                        title=parts[0], subtitle=parts[1] if len(parts) > 1 else ""
+                    ))
 
         return ResumePayload(
             header=ContactInfo(
@@ -121,5 +126,5 @@ class PDFResumeParser:
             summary=summary,
             technical_skills=tech_skills,
             experience=experiences,
-            credentials=creds
+            education=education
         )

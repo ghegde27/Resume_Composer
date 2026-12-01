@@ -38,6 +38,3 @@ Thumbs.db
 .vscode/
 *.swp
 *.swo
-
-# Streamlit Local Cache & Runtime
-.streamlit/secrets.toml

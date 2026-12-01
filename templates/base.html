@@ -65,7 +65,7 @@
             font-weight: var(--heading-weight);
         }
 
-        a, .metric-val, .exp-company {
+        a, .exp-company {
             color: var(--color-accent);
         }
 
@@ -121,6 +121,17 @@
     </section>
     {% endif %}
 
+    {% if config.show_leadership_skills and data.leadership_skills %}
+    <section style="margin-bottom: 10px;">
+        <h2 style="font-size: 9pt; text-transform: uppercase; border-bottom: 1px solid #CBD5E1; padding-bottom: 2px; margin-bottom: 6px;">Leadership Skills</h2>
+        {% for cat in data.leadership_skills %}
+        <div style="font-size: 8.3pt; margin-bottom: 3px;">
+            <strong>{{ cat.category }}:</strong> {{ cat.badges | join(', ') }}
+        </div>
+        {% endfor %}
+    </section>
+    {% endif %}
+
     {% if config.show_experience and data.experience %}
     <section style="margin-bottom: 10px;">
         <h2 style="font-size: 9pt; text-transform: uppercase; border-bottom: 1px solid #CBD5E1; padding-bottom: 2px; margin-bottom: 6px;">Professional Experience</h2>
@@ -140,10 +151,10 @@
     </section>
     {% endif %}
 
-    {% if config.show_education_certs and data.credentials %}
+    {% if config.show_education and data.education %}
     <section style="margin-bottom: 10px;">
-        <h2 style="font-size: 9pt; text-transform: uppercase; border-bottom: 1px solid #CBD5E1; padding-bottom: 2px; margin-bottom: 6px;">Education & Certifications</h2>
-        {% for cred in data.credentials %}
+        <h2 style="font-size: 9pt; text-transform: uppercase; border-bottom: 1px solid #CBD5E1; padding-bottom: 2px; margin-bottom: 6px;">Education</h2>
+        {% for cred in data.education %}
         <div style="font-size: 8.3pt; margin-bottom: 2px;">
             <strong>{{ cred.title }}</strong>{% if cred.subtitle %} — {{ cred.subtitle }}{% endif %}
         </div>
