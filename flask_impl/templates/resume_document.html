@@ -2,7 +2,14 @@
 {% block title %}{{ data.header.name or 'Resume' }}{% endblock %}
 {% block styles %}
 {{ super() }}
-body { font-family: var(--font-main); }
+body { font-family: var(--font-main); font-size: var(--font-size-base); }
+.summary-body, .bullet-list li { font-size: inherit; }
+h1, h2, h3, .section-title, .main-head, .sidebar-head { font-weight: var(--heading-weight); }
+{% if config.styles.bullet_style != 'template' %}
+.resume ul { list-style: {{ config.styles.bullet_style }}; margin-left: 0; padding-left: {{ '0' if config.styles.bullet_style == 'none' else '1.4em' }}; }
+.resume ul li { padding-left: 0; }
+.resume ul li::before { content: none; }
+{% endif %}
 @media screen { body { padding: clamp(10px, 3vw, 24px); } }
 {% endblock %}
 {% block header %}

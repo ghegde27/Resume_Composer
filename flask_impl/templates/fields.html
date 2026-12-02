@@ -10,6 +10,21 @@
 <label class="field">{{ label }}<textarea name="{{ name }}" rows="{{ rows }}">{{ value }}</textarea></label>
 {% endmacro %}
 
+{% macro suggestion_field(name, label, value, kind) %}
+<div class="ai-suggestion" data-suggestion="{{ kind }}" data-suggestion-url="{{ url_for('ai.suggestions') }}">
+  {{ textarea(name, label, value) }}
+  <button type="button" class="button small secondary" data-suggest>AI Suggestions</button>
+  <p class="hint" role="status" data-suggestion-status></p>
+  <div data-suggestion-review hidden>
+    <label class="field">Suggested text
+      <textarea rows="4" maxlength="6000" data-suggestion-text></textarea>
+    </label>
+    <button type="button" class="button small primary" data-suggestion-accept>Accept</button>
+    <button type="button" class="button small secondary" data-suggestion-reject>Reject</button>
+  </div>
+</div>
+{% endmacro %}
+
 {% macro checks(legend, options, config=none) %}
 <fieldset>
   <legend>{{ legend }}</legend>
@@ -52,7 +67,7 @@
   </div>
   {% if kind == 'experience' %}
     {% if previous_period %}<p class="hint">Saved period: {{ previous_period }}</p>{% endif %}
-    {{ textarea('experience_bullets', 'Achievements (one per line)', item.bullets | join('\n') if item else '') }}
+    {{ suggestion_field('experience_bullets', 'Achievements (one per line)', item.bullets | join('\n') if item else '', 'achievements') }}
   {% endif %}
   <button type="button" class="button small danger" data-remove>Remove entry</button>
 </div>

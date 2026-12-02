@@ -1,0 +1,35 @@
+{% extends "shell.html" %}
+{% from "fields.html" import token with context %}
+{% block title %}AI settings · Resume Composer{% endblock %}
+{% block content %}
+<main class="editor-panel">
+  <h1>AI settings</h1>
+  {% if active_provider %}<p>Active provider: <strong>{{ providers[active_provider][0] }}</strong></p>{% endif %}
+  <p>When you request a suggestion, only the text from that field is sent to your provider.</p>
+  {% if error %}<p class="notice error" role="alert">{{ error }}</p>{% endif %}
+  <nav class="editor-actions" aria-label="AI providers">
+    {% for value, details in providers.items() %}
+      <a class="button {{ 'primary' if provider == value else 'secondary' }}"
+         href="{{ url_for('ai.settings', provider=value) }}"{% if provider == value %} aria-current="page"{% endif %}>{{ details[0] }}</a>
+    {% endfor %}
+  </nav>
+  <form method="post">
+    {{ token() }}
+    <input type="hidden" name="provider" value="{{ provider }}">
+    <div class="field-grid">
+      <label class="field">Model ID
+        <input name="model" value="{{ model }}" maxlength="160"{% if provider == 'groq' %} placeholder="qwen/qwen3.8-27b"{% endif %} required>
+      </label>
+      <label class="field">API key
+        <input type="password" name="api_key" maxlength="512" autocomplete="new-password"
+               placeholder="{{ '••••••••' if has_key else '' }}">
+        {% if has_key %}<span class="hint">Leave blank to keep the saved {{ providers[provider][0] }} key.</span>{% endif %}
+      </label>
+    </div>
+    <div class="editor-actions">
+      <button class="button primary">Save and use {{ providers[provider][0] }}</button>
+      <a class="button secondary" href="{{ url_for('active_editor') }}">Back to editor</a>
+    </div>
+  </form>
+</main>
+{% endblock %}

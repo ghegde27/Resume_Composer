@@ -14,12 +14,14 @@ from adapters.parser import MAX_FILE_SIZE_BYTES, PDFResumeParser
 from adapters.pdf_engine import HeadlessBrowserPDFRenderer
 from adapters.repository import SQLiteResumeRepository
 from core.exceptions import ResumeStudioException
-from domain.models import StyleConfig, UIConfig
+from domain.models import FormattingTemplate, StyleConfig, UIConfig
+from flask_impl.ai import ai
 from flask_impl.drafts import (
     Draft, finish_draft, get_draft, get_saved_draft, init_drafts, list_saved_drafts, save_draft, save_for_later,
+    get_formatting_template, list_formatting_templates, save_formatting_template,
 )
 from flask_impl.editor import (
-    COLORS, CONTACT_FIELDS, CONTACT_OPTIONS, FONTS, FONT_SIZES, SECTIONS, TEMPLATES,
+    BULLET_STYLES, COLORS, CONTACT_FIELDS, CONTACT_OPTIONS, FONTS, FONT_SIZES, HEADING_WEIGHTS, SECTIONS, TEMPLATES,
     editor_steps, experience_dates, safe_link, safe_photo, template_choice, template_label, update_editor,
 )
 
@@ -43,6 +45,7 @@ def create_app(test_config=None):
     local_secret = init_drafts(app.config["DRAFT_DATABASE"])
     if not app.config["SECRET_KEY"]:
         app.config["SECRET_KEY"] = local_secret
+    app.register_blueprint(ai)
     repository = SQLiteResumeRepository(app.config["DATABASE"])
     parser = PDFResumeParser()
     renderer = HeadlessBrowserPDFRenderer()
@@ -53,6 +56,7 @@ def create_app(test_config=None):
     app.jinja_env.globals.update(
         templates=TEMPLATES, sections=SECTIONS, contact_fields=CONTACT_FIELDS,
         contact_options=CONTACT_OPTIONS, fonts=FONTS, font_sizes=FONT_SIZES, colors=COLORS,
+        bullet_styles=BULLET_STYLES,
         csrf_token=lambda: session["csrf_token"], experience_dates=experience_dates, template_label=template_label,
     )
 
@@ -155,8 +159,25 @@ def create_app(test_config=None):
         if request.method == "POST":
             target = request.form.get("target_step", step)
             try:
+                if step == "settings" and target == "load-formatting":
+                    preset = get_formatting_template(request.form.get("formatting_template", ""))
+                    if preset is None:
+                        raise ValueError("Choose a saved formatting template.")
+                    draft.config.styles = preset.styles
+                    draft.editor_step = step
+                    save_draft(draft)
+                    flash(f"Formatting template “{preset.name}” loaded.")
+                    return redirect(url_for("edit", step=step))
                 selected_template = template_choice(request.form, "preview_template") if target == "switch-template" else None
                 update_editor(draft, step, request.form, request.files)
+                if step == "settings" and target == "save-formatting":
+                    name = request.form.get("formatting_name", "").strip()
+                    if not 1 <= len(name) <= 80:
+                        raise ValueError("Enter a formatting template name of 1 to 80 characters.")
+                    draft.editor_step = step
+                    save_formatting_template(draft, FormattingTemplate(name=name, styles=draft.config.styles))
+                    flash(f"Formatting template “{name}” saved.")
+                    return redirect(url_for("edit", step=step))
             except ValueError as error:
                 flash(str(error), "error")
             else:
@@ -194,6 +215,7 @@ def create_app(test_config=None):
             previous_step=step_keys[index - 1] if index is not None and index > 0 else None,
             next_step=step_keys[index + 1] if index is not None and index + 1 < len(steps) else None,
             photo=safe_photo(draft.payload.header.photo_base64),
+            formatting_templates=list_formatting_templates() if step == "settings" else (),
         )
 
     @app.post("/store")
@@ -260,7 +282,8 @@ def create_app(test_config=None):
             styles.base_font_size = defaults.base_font_size
         if not 1.2 <= styles.line_height <= 1.7:
             styles.line_height = defaults.line_height
-        styles.font_weight_headings = defaults.font_weight_headings
+        if styles.font_weight_headings not in HEADING_WEIGHTS:
+            styles.font_weight_headings = defaults.font_weight_headings
         for key in COLORS:
             color = getattr(styles, key)
             if len(color) != 7 or color[0] != "#" or any(c not in "0123456789abcdefABCDEF" for c in color[1:]):
