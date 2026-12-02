@@ -1,5 +1,5 @@
 from pydantic import AliasChoices, BaseModel, Field
-from typing import List, Optional
+from typing import List, Literal, Optional
 
 class ContactInfo(BaseModel):
     name: str = ""
@@ -45,6 +45,13 @@ class StyleConfig(BaseModel):
     accent_color: str = "#2563EB"
     line_height: float = 1.45
     font_weight_headings: str = "700"
+    bullet_style: Literal["template", "disc", "circle", "square", "none"] = "template"
+
+
+class FormattingTemplate(BaseModel):
+    name: str = Field(min_length=1, max_length=80)
+    styles: StyleConfig
+
 
 class UIConfig(BaseModel):
     template: str = "template_executive_portfolio.html"

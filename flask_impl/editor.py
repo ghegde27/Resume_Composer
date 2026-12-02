@@ -42,6 +42,14 @@ CONTACT_OPTIONS = {
 
 FONTS = ("Inter", "Plus Jakarta Sans", "Roboto", "Merriweather", "Lora", "Courier Prime")
 FONT_SIZES = ("8.0pt", "8.5pt", "8.8pt", "9.2pt", "9.8pt", "10.5pt")
+BULLET_STYLES = {
+    "template": "Template default",
+    "disc": "Filled circle",
+    "circle": "Hollow circle",
+    "square": "Square",
+    "none": "No marker",
+}
+HEADING_WEIGHTS = ("400", "700")
 COLORS = {"text_color": "Body text", "heading_color": "Headings", "accent_color": "Accent"}
 
 
@@ -198,19 +206,22 @@ def update_editor(draft, step, form, files):
 
     elif step == "settings":
         template = template_choice(form)
-        defaults = StyleConfig()
         font = form.get("font_family")
         size = form.get("base_font_size")
+        bullet_style = form.get("bullet_style", config.styles.bullet_style)
+        heading_weight = form.get("font_weight_headings", config.styles.font_weight_headings)
         height = float(form.get("line_height", ""))
         colors = {key: form.get(key, "") for key in COLORS}
         if font not in FONTS or size not in FONT_SIZES or not 1.2 <= height <= 1.7:
             raise ValueError("Choose a font, size, and spacing from the available options.")
         if any(not re.fullmatch(r"#[a-fA-F0-9]{6}", value) for value in colors.values()):
             raise ValueError("Choose valid text, heading, and accent colors.")
+        if bullet_style not in BULLET_STYLES or heading_weight not in HEADING_WEIGHTS:
+            raise ValueError("Choose an available bullet style and heading weight.")
         config.template = template
         config.styles = StyleConfig(
             font_family=font, base_font_size=size, line_height=height,
-            font_weight_headings=defaults.font_weight_headings, **colors,
+            font_weight_headings=heading_weight, bullet_style=bullet_style, **colors,
         )
         for key in (*SECTIONS, *CONTACT_OPTIONS):
             setattr(config, key, key in form)

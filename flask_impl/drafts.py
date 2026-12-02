@@ -5,7 +5,7 @@ from contextlib import closing
 from flask import current_app, g, session
 from pydantic import BaseModel, Field, field_validator
 
-from domain.models import ResumePayload, UIConfig
+from domain.models import FormattingTemplate, ResumePayload, StyleConfig, UIConfig
 from flask_impl.editor import resolve_template
 
 
@@ -43,6 +43,7 @@ class Draft(BaseModel):
 
 def init_drafts(path):
     with closing(sqlite3.connect(path)) as connection, connection:
+        connection.execute("BEGIN IMMEDIATE")
         connection.execute("""
             CREATE TABLE IF NOT EXISTS drafts (
                 browser_id TEXT PRIMARY KEY,
@@ -60,6 +61,34 @@ def init_drafts(path):
                 PRIMARY KEY (browser_id, draft_id)
             )
         """)
+        connection.execute("""
+            CREATE TABLE IF NOT EXISTS formatting_templates (
+                browser_id TEXT NOT NULL,
+                name TEXT NOT NULL COLLATE NOCASE,
+                styles_json TEXT NOT NULL,
+                PRIMARY KEY (browser_id, name)
+            )
+        """)
+        connection.execute("""
+            CREATE TABLE IF NOT EXISTS ai_provider_settings (
+                browser_id TEXT NOT NULL,
+                provider TEXT NOT NULL,
+                model TEXT NOT NULL,
+                encrypted_key BLOB NOT NULL,
+                is_active INTEGER NOT NULL DEFAULT 0,
+                PRIMARY KEY (browser_id, provider)
+            )
+        """)
+        connection.execute("""
+            CREATE UNIQUE INDEX IF NOT EXISTS ai_active_provider
+            ON ai_provider_settings (browser_id) WHERE is_active = 1
+        """)
+        if connection.execute("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'ai_settings'").fetchone():
+            connection.execute("""
+                INSERT INTO ai_provider_settings (browser_id, provider, model, encrypted_key, is_active)
+                SELECT browser_id, provider, model, encrypted_key, 1 FROM ai_settings
+            """)
+            connection.execute("DROP TABLE IF EXISTS ai_settings")
         connection.execute("""
             CREATE TABLE IF NOT EXISTS flask_settings (
                 name TEXT PRIMARY KEY,
@@ -98,6 +127,36 @@ def write_active_draft(connection, draft):
 
 def save_draft(draft):
     with draft_connection() as connection, connection:
+        write_active_draft(connection, draft)
+    g.draft = draft
+
+
+def list_formatting_templates():
+    with draft_connection() as connection:
+        return [name for (name,) in connection.execute("""
+            SELECT name FROM formatting_templates WHERE browser_id = ? ORDER BY name
+        """, (session["browser_id"],))]
+
+
+def get_formatting_template(name):
+    with draft_connection() as connection:
+        row = connection.execute("""
+            SELECT name, styles_json FROM formatting_templates
+            WHERE browser_id = ? AND name = ?
+        """, (session["browser_id"], name)).fetchone()
+    if row is None:
+        return None
+    return FormattingTemplate(name=row[0], styles=StyleConfig.model_validate_json(row[1]))
+
+
+def save_formatting_template(draft, template):
+    with draft_connection() as connection, connection:
+        result = connection.execute("""
+            INSERT INTO formatting_templates (browser_id, name, styles_json) VALUES (?, ?, ?)
+            ON CONFLICT(browser_id, name) DO NOTHING
+        """, (session["browser_id"], template.name, template.styles.model_dump_json()))
+        if result.rowcount == 0:
+            raise ValueError("A formatting template with that name already exists.")
         write_active_draft(connection, draft)
     g.draft = draft
 
