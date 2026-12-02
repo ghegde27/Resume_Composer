@@ -29,7 +29,7 @@ class NoRedirect(HTTPRedirectHandler):
 def complete_json(config: ModelConfig, messages: list[dict[str, str]]) -> dict:
     provider = PROVIDERS.get(config.provider)
     if provider is None:
-        raise LLMError("Choose a supported AI provider in AI settings.")
+        raise LLMError("Configure a supported AI provider.")
     body = json.dumps({
         "model": config.model,
         "messages": messages,

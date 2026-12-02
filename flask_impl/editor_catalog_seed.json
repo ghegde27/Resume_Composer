@@ -1,0 +1,93 @@
+{
+  "templates": {
+    "template_executive_portfolio.html": "Executive Portfolio",
+    "template_executive_navy.html": "Executive Navy",
+    "template_modern_split.html": "Modern Split",
+    "template_minimal_swiss.html": "Minimal Swiss"
+  },
+  "sections": {
+    "show_summary": "Professional summary",
+    "show_technical_skills": "Technical skills",
+    "show_leadership_skills": "Leadership skills",
+    "show_experience": "Employment history",
+    "show_education": "Education"
+  },
+  "contact_fields": {
+    "name": "Full name",
+    "title": "Professional title",
+    "location": "Location",
+    "phone": "Phone",
+    "email": "Email",
+    "linkedin": "LinkedIn URL",
+    "github": "GitHub URL"
+  },
+  "contact_options": {
+    "show_photo": "Profile photo",
+    "show_linkedin": "LinkedIn",
+    "show_github": "GitHub"
+  },
+  "fonts": [
+    "Inter",
+    "Plus Jakarta Sans",
+    "Roboto",
+    "Merriweather",
+    "Lora",
+    "Courier Prime"
+  ],
+  "font_sizes": [
+    "8.0pt",
+    "8.5pt",
+    "8.8pt",
+    "9.2pt",
+    "9.8pt",
+    "10.5pt"
+  ],
+  "bullet_styles": {
+    "template": "Template default",
+    "disc": "Filled circle",
+    "circle": "Hollow circle",
+    "square": "Square",
+    "none": "No marker"
+  },
+  "colors": {
+    "text_color": "Body text",
+    "heading_color": "Headings",
+    "accent_color": "Accent"
+  },
+  "default_template": "template_executive_portfolio.html",
+  "heading_weights": {
+    "700": "Bold",
+    "400": "Regular"
+  },
+  "line_height": {
+    "min": 1.2,
+    "max": 1.7,
+    "step": 0.05
+  },
+  "defaults": {
+    "show_photo": true,
+    "show_linkedin": true,
+    "show_github": true,
+    "show_summary": true,
+    "show_technical_skills": true,
+    "show_leadership_skills": true,
+    "show_experience": true,
+    "show_education": true,
+    "styles": {
+      "font_family": "Inter",
+      "base_font_size": "8.8pt",
+      "text_color": "#1E293B",
+      "heading_color": "#0F172A",
+      "accent_color": "#2563EB",
+      "line_height": 1.45,
+      "font_weight_headings": "700",
+      "bullet_style": "template"
+    }
+  },
+  "template_aliases": {
+    "Executive Portfolio": "template_executive_portfolio.html",
+    "Executive Navy": "template_executive_navy.html",
+    "Modern Split": "template_modern_split.html",
+    "Minimal Swiss": "template_minimal_swiss.html"
+  }
+}

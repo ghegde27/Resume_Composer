@@ -1,0 +1,135 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: backend
+spec:
+  selector:
+    app: resume-backend
+  ports:
+    - name: http
+      port: 8001
+      targetPort: http
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: resume-backend
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: resume-backend
+  template:
+    metadata:
+      labels:
+        app: resume-backend
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: backend
+          image: resume-composer-backend
+          ports:
+            - name: http
+              containerPort: 8001
+          env:
+            - name: DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: resume-composer
+                  key: DATABASE_URL
+            - name: RESUME_FLASK_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: resume-composer
+                  key: RESUME_FLASK_SECRET
+            - name: RESUME_SECURE_COOKIE
+              value: "1"
+            - name: RAZORPAY_KEY_ID
+              valueFrom:
+                secretKeyRef:
+                  name: resume-composer-premium
+                  key: RAZORPAY_KEY_ID
+                  optional: true
+            - name: RAZORPAY_KEY_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: resume-composer-premium
+                  key: RAZORPAY_KEY_SECRET
+                  optional: true
+            - name: RAZORPAY_WEBHOOK_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: resume-composer-premium
+                  key: RAZORPAY_WEBHOOK_SECRET
+                  optional: true
+            - name: RAZORPAY_PREMIUM_PLAN_ID
+              valueFrom:
+                secretKeyRef:
+                  name: resume-composer-premium
+                  key: RAZORPAY_PREMIUM_PLAN_ID
+                  optional: true
+            - name: RAZORPAY_TOTAL_COUNT
+              valueFrom:
+                secretKeyRef:
+                  name: resume-composer-premium
+                  key: RAZORPAY_TOTAL_COUNT
+                  optional: true
+            - name: RESUME_AI_PROVIDER
+              valueFrom:
+                secretKeyRef:
+                  name: resume-composer-premium
+                  key: RESUME_AI_PROVIDER
+                  optional: true
+            - name: RESUME_AI_MODEL
+              valueFrom:
+                secretKeyRef:
+                  name: resume-composer-premium
+                  key: RESUME_AI_MODEL
+                  optional: true
+            - name: RESUME_AI_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: resume-composer-premium
+                  key: RESUME_AI_API_KEY
+                  optional: true
+          startupProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 5
+            failureThreshold: 24
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: http
+            timeoutSeconds: 6
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            timeoutSeconds: 3
+            failureThreshold: 6
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            requests:
+              cpu: 250m
+              memory: 256Mi
+            limits:
+              memory: 768Mi
+          volumeMounts:
+            - name: scratch
+              mountPath: /tmp
+      volumes:
+        - name: scratch
+          emptyDir:
+            sizeLimit: 256Mi

@@ -1,13 +1,13 @@
 {% extends "shell.html" %}
 {% from "fields.html" import token, input, checks, select_template with context %}
-{% block title %}Directory · Resume Composer{% endblock %}
+{% block title %}Workspace · Resume Composer{% endblock %}
 {% block content %}
-<main class="page">
+<main class="page" id="main-content">
   <div class="page-heading">
-    <div><h1>User directory and upload</h1><p>Create a resume, import a PDF, or continue a draft.</p></div>
+    <div><h1>Resume workspace</h1><p>Create a resume, import a PDF, or continue a draft.</p></div>
     <form method="post" action="{{ url_for('open_editor') }}"{% if has_draft_content %} data-confirm="Open a blank editor and replace the current draft?"{% endif %}>
       {{ token() }}
-      <button class="button secondary" type="submit">Open editor <span aria-hidden="true">↗</span></button>
+      <button class="button secondary" type="submit">Open blank editor</button>
     </form>
   </div>
   <div class="start-grid">
@@ -16,14 +16,14 @@
       <p>Pick a template and the sections to include. Starting fresh replaces the current draft.</p>
       <form method="post" action="{{ url_for('new_resume') }}">
         {{ token() }}
-        {{ select_template() }}
-        {{ checks('Sections to include', sections) }}
-        <button class="button primary" type="submit">Create new resume <span aria-hidden="true">→</span></button>
+        {{ select_template(catalog.default_template) }}
+        {{ checks('Sections to include', catalog.sections, default_config) }}
+        <button class="button primary" type="submit">Create resume <span aria-hidden="true">→</span></button>
       </form>
     </section>
-    <section class="panel">
+    <section class="panel import-panel">
       <h2>Import a PDF</h2>
-      <p>Extract resume details from a PDF and save the imported version locally.</p>
+      <p>Bring an existing resume into the editor.</p>
       <form method="post" action="{{ url_for('import_resume') }}" enctype="multipart/form-data">
         {{ token() }}
         <label class="field">PDF resume <span class="hint">Up to 5 MB</span>
@@ -43,7 +43,7 @@
             {% for item in saved_drafts %}
             <tr>
               <td><strong>{{ item.label }}</strong></td>
-              <td>{{ template_label(item.template) }}</td>
+              <td>{{ catalog.templates[item.template] }}</td>
               <td><time datetime="{{ item.saved_at }}">{{ item.saved_at[:19] | replace('T', ' ') }}</time></td>
               <td class="table-actions">
                 <form method="post" action="{{ url_for('continue_draft', draft_id=item.draft_id) }}"{% if has_unsaved_draft and item.draft_id != draft.saved_draft_id %} data-confirm="Switch drafts? Save the current draft first if you want to keep its latest changes."{% endif %}>
@@ -73,7 +73,7 @@
                 {% if item.full_name or item.target_title %}<div class="hint">{{ [item.full_name, item.target_title] | select | join(' · ') }}</div>{% endif %}
               </td>
               <td>{{ item.version_tag }}</td>
-              <td>{{ template_label(item.template) }}</td>
+              <td>{{ catalog.templates[item.template] }}</td>
               <td><time datetime="{{ item.saved_at | replace(' ', 'T') }}">{{ item.saved_at[:16] }}</time></td>
               <td class="table-actions">
                 <form method="post" action="{{ url_for('version', snapshot_id=item.snapshot_id, action='load') }}">{{ token() }}<button class="button small secondary">Load</button></form>

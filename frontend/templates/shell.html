@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}Resume Composer{% endblock %}</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='studio.css') }}">
+  <script defer src="{{ url_for('static', filename='editor.js') }}"></script>
+</head>
+<body>
+  <a class="skip-link" href="#main-content">Skip to content</a>
+  {% set current = active_endpoint | default(request.endpoint) %}
+  <header class="topbar">
+    <a class="brand" href="{{ url_for('directory') }}"><span class="brand-mark" aria-hidden="true"></span> Resume Composer</a>
+    <nav aria-label="Main navigation">
+      {% if auth_enabled and not account_email %}
+      <a href="{{ url_for('auth.login') }}"{% if current == 'auth.login' %} aria-current="page"{% endif %}>Sign in</a>
+      <a href="{{ url_for('auth.signup') }}"{% if current == 'auth.signup' %} aria-current="page"{% endif %}>Sign up</a>
+      {% else %}
+      <a href="{{ url_for('directory') }}"{% if current == 'directory' %} aria-current="page"{% endif %}>Workspace</a>
+      <a href="{{ url_for('active_editor') }}"{% if current == 'edit' %} aria-current="page"{% endif %}>Editor</a>
+      {% if auth_enabled %}
+      <a href="{{ url_for('billing.plan') }}"{% if current == 'billing.plan' %} aria-current="page"{% endif %}>Premium</a>
+      {% endif %}
+      {% if account_email %}
+      <form class="logout-form" action="{{ url_for('auth.logout') }}" method="post">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button type="submit" title="Signed in as {{ account_email }}">Sign out</button>
+      </form>
+      {% endif %}
+      {% endif %}
+    </nav>
+  </header>
+  {% set messages = notices if notices is defined else get_flashed_messages(with_categories=true) %}
+  {% if messages %}
+    <div class="notices">
+    {% for category, message in messages %}
+      <p class="notice {{ category }}" role="{{ 'alert' if category == 'error' else 'status' }}">{{ message }}</p>
+    {% endfor %}
+    </div>
+  {% endif %}
+  {% block content %}{% endblock %}
+</body>
+</html>

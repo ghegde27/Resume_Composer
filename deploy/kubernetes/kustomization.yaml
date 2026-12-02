@@ -1,0 +1,15 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: resume-composer
+resources:
+  - namespace.yaml
+  - postgres.yaml
+  - backend.yaml
+  - frontend.yaml
+images:
+  - name: resume-composer-backend
+    newName: resume-composer-backend
+    newTag: production-scale
+  - name: resume-composer-frontend
+    newName: resume-composer-frontend
+    newTag: production-scale

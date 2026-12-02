@@ -13,6 +13,7 @@
 {% macro suggestion_field(name, label, value, kind) %}
 <div class="ai-suggestion" data-suggestion="{{ kind }}" data-suggestion-url="{{ url_for('ai.suggestions') }}">
   {{ textarea(name, label, value) }}
+  {% if ai_available %}
   <button type="button" class="button small secondary" data-suggest>AI Suggestions</button>
   <p class="hint" role="status" data-suggestion-status></p>
   <div data-suggestion-review hidden>
@@ -22,6 +23,7 @@
     <button type="button" class="button small primary" data-suggestion-accept>Accept</button>
     <button type="button" class="button small secondary" data-suggestion-reject>Reject</button>
   </div>
+  {% endif %}
 </div>
 {% endmacro %}
 
@@ -39,7 +41,7 @@
 {% macro select_template(current=none, name="template", form=none) %}
 <label class="field">Resume template
   <select name="{{ name }}"{% if form %} form="{{ form }}"{% endif %}>
-    {% for value, label in templates.items() %}
+    {% for value, label in catalog.templates.items() %}
     <option value="{{ value }}"{% if current == value %} selected{% endif %}>{{ label }}</option>
     {% endfor %}
   </select>

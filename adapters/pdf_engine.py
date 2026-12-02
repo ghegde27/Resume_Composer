@@ -39,12 +39,19 @@ class HeadlessBrowserPDFRenderer:
                 binary_path,
                 "--headless=new",
                 "--disable-gpu",
+                "--disable-dev-shm-usage",
+                f"--user-data-dir={os.path.join(tmp_dir, 'chrome-profile')}",
                 "--no-pdf-header-footer",
                 "--run-all-compositor-stages-before-draw",
                 f"--print-to-pdf={out_path}",
                 in_path
             ]
-            result = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=False)
+            if os.environ.get("RESUME_CONTAINER_CHROMIUM") == "1":
+                cmd.insert(1, "--no-sandbox")
+            try:
+                result = subprocess.run(cmd, capture_output=True, check=False, timeout=35)
+            except subprocess.TimeoutExpired as error:
+                raise RuntimeError("Browser print timed out.") from error
             if result.returncode != 0 or not os.path.exists(out_path):
                 raise RuntimeError(f"Browser print failed: {result.stderr.decode('utf-8', errors='ignore')}")
 

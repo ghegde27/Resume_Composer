@@ -1,11 +1,13 @@
 import os
+from werkzeug.exceptions import HTTPException
 import secrets
+from datetime import timedelta
 from hmac import compare_digest
 from io import BytesIO
 from pathlib import Path
 
 from flask import (
-    Flask, abort, flash, redirect, render_template, request, send_file, session, url_for,
+    Flask, abort, flash, g, redirect, request, send_file, session, url_for,
 )
 from jinja2 import ChoiceLoader, FileSystemLoader
 from werkzeug.utils import secure_filename
@@ -14,65 +16,104 @@ from adapters.parser import MAX_FILE_SIZE_BYTES, PDFResumeParser
 from adapters.pdf_engine import HeadlessBrowserPDFRenderer
 from adapters.repository import SQLiteResumeRepository
 from core.exceptions import ResumeStudioException
-from domain.models import FormattingTemplate, StyleConfig, UIConfig
+from domain.models import FormattingTemplate, ResumePayload
+from flask_impl.catalog import get_catalog
 from flask_impl.ai import ai
+from flask_impl.views import render_view
+from flask_impl.resume_templates import render_resume_document
 from flask_impl.drafts import (
     Draft, finish_draft, get_draft, get_saved_draft, init_drafts, list_saved_drafts, save_draft, save_for_later,
     get_formatting_template, list_formatting_templates, save_formatting_template,
 )
 from flask_impl.editor import (
-    BULLET_STYLES, COLORS, CONTACT_FIELDS, CONTACT_OPTIONS, FONTS, FONT_SIZES, HEADING_WEIGHTS, SECTIONS, TEMPLATES,
-    editor_steps, experience_dates, safe_link, safe_photo, template_choice, template_label, update_editor,
+    editor_steps, safe_link, safe_photo, template_choice, update_editor,
 )
+
+from shared.experience import experience_dates
 
 ROOT = Path(__file__).resolve().parent.parent
 
 
 def create_app(test_config=None):
-    app = Flask(__name__)
+    app = Flask(__name__, static_folder=None if test_config and test_config.get("VIEW_API") else str(ROOT / "frontend" / "static"))
     app.config.from_mapping(
+        VIEW_API=False,
+        DATABASE_URL=os.environ.get("DATABASE_URL"),
+        AUTH_SESSION_LIFETIME=timedelta(days=7),
+        SESSION_COOKIE_SECURE=os.environ.get("RESUME_SECURE_COOKIE") == "1",
         SECRET_KEY=os.environ.get("RESUME_FLASK_SECRET"),
         DATABASE=os.environ.get("RESUME_DATABASE") or ROOT / "resumes.db",
         DRAFT_DATABASE=Path(app.instance_path) / "flask-drafts.sqlite3",
         MAX_CONTENT_LENGTH=6 * 1024 * 1024,
         SESSION_COOKIE_SAMESITE="Lax",
+        **{key: os.environ.get(key, "") for key in (
+            "RAZORPAY_KEY_ID", "RAZORPAY_KEY_SECRET", "RAZORPAY_WEBHOOK_SECRET",
+            "RAZORPAY_PREMIUM_PLAN_ID", "RAZORPAY_TOTAL_COUNT",
+            "RESUME_AI_PROVIDER", "RESUME_AI_MODEL", "RESUME_AI_API_KEY",
+        )},
         SESSION_COOKIE_NAME="resume_flask_session",
     )
     if test_config:
         app.config.update(test_config)
 
-    Path(app.config["DRAFT_DATABASE"]).parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-    local_secret = init_drafts(app.config["DRAFT_DATABASE"])
-    if not app.config["SECRET_KEY"]:
-        app.config["SECRET_KEY"] = local_secret
+    app.json.sort_keys = False
+    if app.config["DATABASE_URL"]:
+        from flask_impl.auth import auth
+        from flask_impl.billing import billing
+        from flask_impl.postgres import PostgresResumeRepository, init_postgres
+
+        if not app.config["SECRET_KEY"]:
+            raise RuntimeError("Set RESUME_FLASK_SECRET when using PostgreSQL.")
+        init_postgres(app)
+        app.register_blueprint(auth)
+        app.register_blueprint(billing)
+        repository = PostgresResumeRepository()
+    else:
+        Path(app.config["DRAFT_DATABASE"]).parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+        local_secret = init_drafts(app.config["DRAFT_DATABASE"])
+        if not app.config["SECRET_KEY"]:
+            app.config["SECRET_KEY"] = local_secret
+        repository = SQLiteResumeRepository(app.config["DATABASE"])
     app.register_blueprint(ai)
-    repository = SQLiteResumeRepository(app.config["DATABASE"])
     parser = PDFResumeParser()
     renderer = HeadlessBrowserPDFRenderer()
     app.jinja_env.loader = ChoiceLoader([
         app.jinja_env.loader,
-        FileSystemLoader(ROOT / "templates"),
+        *([] if app.config["VIEW_API"] else [FileSystemLoader(ROOT / "frontend" / "templates")]),
     ])
     app.jinja_env.globals.update(
-        templates=TEMPLATES, sections=SECTIONS, contact_fields=CONTACT_FIELDS,
-        contact_options=CONTACT_OPTIONS, fonts=FONTS, font_sizes=FONT_SIZES, colors=COLORS,
-        bullet_styles=BULLET_STYLES,
-        csrf_token=lambda: session["csrf_token"], experience_dates=experience_dates, template_label=template_label,
+        csrf_token=lambda: session["csrf_token"], experience_dates=experience_dates,
     )
 
     @app.before_request
     def prepare_session():
-        if request.endpoint == "static":
+        if request.endpoint in ("static", "health", "ready", "billing.webhook"):
             return
         if "browser_id" not in session:
             session["browser_id"] = secrets.token_urlsafe(32)
             session["csrf_token"] = secrets.token_urlsafe(32)
         if not session.permanent:
             session.permanent = True
+        if app.config["DATABASE_URL"]:
+            from flask_impl.auth import PUBLIC_ENDPOINTS, load_user
+
+            load_user()
+            if (request.endpoint or "").startswith("auth.api_") and not request.is_json:
+                return {"error": "Send the request as JSON."}, 415
+            if request.endpoint and request.endpoint not in PUBLIC_ENDPOINTS and not g.user:
+                if request.is_json or request.endpoint == "ai.suggestions":
+                    return {"error": "Sign in to continue."}, 401
+                return redirect(url_for("auth.login"), code=303)
         if request.method == "POST":
-            submitted = request.form.get("csrf_token", "")
+            submitted = request.headers.get("X-CSRF-Token", "") if request.is_json else request.form.get("csrf_token", "")
             if not compare_digest(submitted.encode("utf-8"), session["csrf_token"].encode("ascii")):
+                if request.is_json:
+                    return {"error": "This request has expired. Get a new CSRF token and try again."}, 400
                 abort(400, "This form has expired. Reload the page and try again.")
+            if (app.config["DATABASE_URL"] and request.endpoint and
+                    not request.endpoint.startswith("auth.") and request.endpoint != "ai.suggestions"):
+                from flask_impl.postgres import lock_browser
+                lock_browser()
 
     @app.after_request
     def prevent_private_caching(response):
@@ -80,16 +121,31 @@ def create_app(test_config=None):
             response.headers["Cache-Control"] = "no-store"
         return response
 
+    @app.get("/healthz")
+    def health():
+        return {"status": "ok"}
+
+    @app.get("/readyz")
+    def ready():
+        if app.config["DATABASE_URL"]:
+            from flask_impl.postgres import database_ready
+            if not database_ready():
+                return {"status": "unavailable"}, 503
+        return {"status": "ok"}
+
     @app.get("/")
     def directory():
         draft = get_draft()
         snapshots = repository.list_all()
         active = next((row for row in snapshots if row.snapshot_id == draft.snapshot_id), None)
-        has_draft_content = draft.payload != Draft().payload
+        catalog = get_catalog()
+        has_draft_content = draft.payload != ResumePayload()
         checkpoint = get_saved_draft(draft.saved_draft_id) if draft.saved_draft_id else None
-        return render_template(
-            "directory.html", draft=draft, snapshots=snapshots, active=active,
-            has_draft_content=has_draft_content, saved_drafts=list_saved_drafts(),
+        return render_view(
+            "directory", draft=draft, active=active,
+            snapshots=[row.model_copy(update={"template": catalog.resolve_template(row.template)}) for row in snapshots],
+            has_draft_content=has_draft_content,
+            saved_drafts=[{**row, "template": catalog.resolve_template(row["template"])} for row in list_saved_drafts()],
             has_unsaved_draft=has_draft_content and draft != checkpoint,
         )
 
@@ -111,19 +167,20 @@ def create_app(test_config=None):
 
     @app.post("/open-editor")
     def open_editor():
-        save_draft(Draft())
+        save_draft(Draft(config=get_catalog().new_config()))
         return redirect(url_for("edit", step="contact"))
 
     @app.post("/new")
     def new_resume():
+        catalog = get_catalog()
+        config = catalog.new_config()
         try:
-            config = UIConfig(
-                template=template_choice(request.form),
-                **{key: key in request.form for key in SECTIONS},
-            )
+            config.template = template_choice(request.form)
         except ValueError as error:
             flash(str(error), "error")
             return redirect(url_for("directory"))
+        for key in catalog.sections:
+            setattr(config, key, key in request.form)
         save_draft(Draft(config=config, guided=True))
         return redirect(url_for("edit", step="contact"))
 
@@ -147,7 +204,7 @@ def create_app(test_config=None):
             draft.profile_name, draft.payload, draft.config, draft.version_tag, True
         )
         save_draft(draft)
-        flash("PDF imported and saved locally.")
+        flash("PDF imported and saved.")
         return redirect(url_for("edit", step="contact"))
 
     @app.route("/edit/<step>", methods=["GET", "POST"])
@@ -185,7 +242,7 @@ def create_app(test_config=None):
                 if selected_template:
                     draft.config.template = selected_template
                     save_draft(draft)
-                    flash(f"Template changed to {template_label(selected_template)}.")
+                    flash(f"Template changed to {get_catalog().templates[selected_template]}.")
                     return redirect(url_for("edit", step=step))
                 if target == "save-draft":
                     save_for_later(draft)
@@ -210,11 +267,17 @@ def create_app(test_config=None):
 
         step_keys = list(steps)
         index = step_keys.index(step) if step in steps else None
-        return render_template(
-            "editor.html", draft=draft, step=step, steps=steps, index=index,
+        ai_available = False
+        if app.config["DATABASE_URL"]:
+            from flask_impl.ai import ai_configured
+            from flask_impl.billing import has_premium
+            ai_available = bool(ai_configured() and has_premium())
+        return render_view(
+            "editor", ai_available=ai_available, draft=draft, step=step, steps=steps, index=index,
             previous_step=step_keys[index - 1] if index is not None and index > 0 else None,
             next_step=step_keys[index + 1] if index is not None and index + 1 < len(steps) else None,
             photo=safe_photo(draft.payload.header.photo_base64),
+            formatting_name=request.form.get("formatting_name", ""),
             formatting_templates=list_formatting_templates() if step == "settings" else (),
         )
 
@@ -273,24 +336,10 @@ def create_app(test_config=None):
         return redirect(url_for("directory", _anchor="saved"))
 
     def resume_html(draft):
-        config = draft.config.model_copy(deep=True)
-        defaults = StyleConfig()
-        styles = config.styles
-        if styles.font_family not in FONTS:
-            styles.font_family = defaults.font_family
-        if styles.base_font_size not in FONT_SIZES:
-            styles.base_font_size = defaults.base_font_size
-        if not 1.2 <= styles.line_height <= 1.7:
-            styles.line_height = defaults.line_height
-        if styles.font_weight_headings not in HEADING_WEIGHTS:
-            styles.font_weight_headings = defaults.font_weight_headings
-        for key in COLORS:
-            color = getattr(styles, key)
-            if len(color) != 7 or color[0] != "#" or any(c not in "0123456789abcdefABCDEF" for c in color[1:]):
-                setattr(styles, key, getattr(defaults, key))
+        config = draft.config
         header = draft.payload.header
-        return render_template(
-            "resume_document.html", data=draft.payload, config=config, resume_template=config.template,
+        return render_resume_document(
+            config.template, data=draft.payload.model_dump(), config=config.model_dump(),
             photo=safe_photo(header.photo_base64) if config.show_photo else None,
             linkedin=safe_link(header.linkedin) if config.show_linkedin else None,
             github=safe_link(header.github) if config.show_github else None,
@@ -312,8 +361,11 @@ def create_app(test_config=None):
         name = secure_filename(draft.payload.header.name) or "Resume"
         return send_file(BytesIO(pdf), mimetype="application/pdf", as_attachment=True, download_name=f"{name}.pdf")
 
-    @app.errorhandler(413)
-    def too_large(_error):
-        return render_template("error.html", message="This upload is too large. Choose a file under 5 MB."), 413
+    @app.errorhandler(HTTPException)
+    def show_http_error(error):
+        if request.endpoint == "billing.webhook":
+            return "", error.code
+        message = "This upload is too large. Choose a file under 5 MB." if error.code == 413 else error.description
+        return render_view("error", message=message), error.code
 
     return app

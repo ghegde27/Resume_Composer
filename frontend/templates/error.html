@@ -1,0 +1,11 @@
+{% extends "shell.html" %}
+{% block title %}Request error · Resume Composer{% endblock %}
+{% block content %}
+<main class="page" id="main-content">
+  <section class="panel">
+    <h1>This request could not be completed</h1>
+    <p>{{ message }}</p>
+    <a class="button secondary" href="{{ url_for('directory') }}">Return to workspace</a>
+  </section>
+</main>
+{% endblock %}

@@ -1,0 +1,61 @@
+services:
+  frontend:
+    build:
+      context: .
+      dockerfile: frontend/Dockerfile
+    environment:
+      RESUME_BACKEND_URL: http://backend:8001
+    ports:
+      - "127.0.0.1:8000:8000"
+    depends_on:
+      backend:
+        condition: service_healthy
+    read_only: true
+    tmpfs:
+      - /tmp:mode=1777
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+  backend:
+    build:
+      context: .
+      dockerfile: flask_impl/Dockerfile
+    environment:
+      DATABASE_URL: postgresql://resume:${RESUME_POSTGRES_PASSWORD:?Set RESUME_POSTGRES_PASSWORD}@postgres:5432/resume
+      RESUME_FLASK_SECRET: ${RESUME_FLASK_SECRET:?Set RESUME_FLASK_SECRET}
+      RAZORPAY_KEY_ID: ${RAZORPAY_KEY_ID:-}
+      RAZORPAY_KEY_SECRET: ${RAZORPAY_KEY_SECRET:-}
+      RAZORPAY_WEBHOOK_SECRET: ${RAZORPAY_WEBHOOK_SECRET:-}
+      RAZORPAY_PREMIUM_PLAN_ID: ${RAZORPAY_PREMIUM_PLAN_ID:-}
+      RAZORPAY_TOTAL_COUNT: ${RAZORPAY_TOTAL_COUNT:-}
+      RESUME_AI_PROVIDER: ${RESUME_AI_PROVIDER:-}
+      RESUME_AI_MODEL: ${RESUME_AI_MODEL:-}
+      RESUME_AI_API_KEY: ${RESUME_AI_API_KEY:-}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    read_only: true
+    tmpfs:
+      - /tmp:mode=1777
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    healthcheck:
+      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8001/readyz', timeout=6).close()"]
+      interval: 5s
+      timeout: 7s
+      retries: 12
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: resume
+      POSTGRES_USER: resume
+      POSTGRES_PASSWORD: ${RESUME_POSTGRES_PASSWORD:?Set RESUME_POSTGRES_PASSWORD}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "resume", "-d", "resume"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+volumes:
+  postgres-data:

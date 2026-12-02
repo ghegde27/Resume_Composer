@@ -6,79 +6,25 @@ from urllib.parse import urlsplit
 
 from PIL import Image, UnidentifiedImageError
 
-from domain.models import EducationItem, ExperienceItem, SkillCategory, StyleConfig, UIConfig
-
-
-TEMPLATES = {
-    "template_executive_portfolio.html": "Executive Portfolio",
-    "template_executive_navy.html": "Executive Navy",
-    "template_modern_split.html": "Modern Split",
-    "template_minimal_swiss.html": "Minimal Swiss",
-}
-
-SECTIONS = {
-    "show_summary": "Professional summary",
-    "show_technical_skills": "Technical skills",
-    "show_leadership_skills": "Leadership skills",
-    "show_experience": "Employment history",
-    "show_education": "Education",
-}
-
-CONTACT_FIELDS = {
-    "name": "Full name",
-    "title": "Professional title",
-    "location": "Location",
-    "phone": "Phone",
-    "email": "Email",
-    "linkedin": "LinkedIn URL",
-    "github": "GitHub URL",
-}
-
-CONTACT_OPTIONS = {
-    "show_photo": "Profile photo",
-    "show_linkedin": "LinkedIn",
-    "show_github": "GitHub",
-}
-
-FONTS = ("Inter", "Plus Jakarta Sans", "Roboto", "Merriweather", "Lora", "Courier Prime")
-FONT_SIZES = ("8.0pt", "8.5pt", "8.8pt", "9.2pt", "9.8pt", "10.5pt")
-BULLET_STYLES = {
-    "template": "Template default",
-    "disc": "Filled circle",
-    "circle": "Hollow circle",
-    "square": "Square",
-    "none": "No marker",
-}
-HEADING_WEIGHTS = ("400", "700")
-COLORS = {"text_color": "Body text", "heading_color": "Headings", "accent_color": "Accent"}
+from domain.models import EducationItem, ExperienceItem, SkillCategory, StyleConfig
+from flask_impl.catalog import CSS_COLOR, get_catalog
 
 
 def editor_steps(config):
+    sections = get_catalog().sections
     steps = {"contact": "Contact & profile"}
     if config.show_technical_skills or config.show_leadership_skills:
         steps["skills"] = "Skills"
     if config.show_experience:
-        steps["experience"] = "Employment history"
+        steps["experience"] = sections["show_experience"]
     if config.show_education:
-        steps["education"] = "Education"
+        steps["education"] = sections["show_education"]
     return steps
-
-
-def resolve_template(value):
-    if isinstance(value, str):
-        for filename, label in TEMPLATES.items():
-            if value.strip().casefold() in (filename, label.casefold()):
-                return filename
-    return UIConfig.model_fields["template"].default
-
-
-def template_label(value):
-    return TEMPLATES[resolve_template(value)]
 
 
 def template_choice(form, field="template"):
     template = form.get(field)
-    if template not in TEMPLATES:
+    if template not in get_catalog().templates:
         raise ValueError("Choose a resume template.")
     return template
 
@@ -119,26 +65,6 @@ def safe_link(value):
     return None
 
 
-def experience_dates(period):
-    start, separator, end = period.partition(" – ")
-    if not separator:
-        if period.startswith("Until "):
-            start, end = "", period.removeprefix("Until ")
-        else:
-            return "", "", period
-    elif end == "Present":
-        end = ""
-
-    try:
-        if start:
-            date.fromisoformat(start)
-        if end:
-            date.fromisoformat(end)
-    except ValueError:
-        return "", "", period
-    return start, end, ""
-
-
 def experience_period(start, end, previous_period):
     try:
         start_date = date.fromisoformat(start) if start else None
@@ -166,6 +92,7 @@ def rows(form, prefix, fields):
 def update_editor(draft, step, form, files):
     payload = draft.payload
     config = draft.config
+    catalog = get_catalog()
 
     if step == "contact":
         photo = payload.header.photo_base64
@@ -174,7 +101,7 @@ def update_editor(draft, step, form, files):
             photo = read_photo(upload)
         elif "remove_photo" in form:
             photo = None
-        for field in CONTACT_FIELDS:
+        for field in catalog.contact_fields:
             setattr(payload.header, field, form.get(field, "").strip())
         payload.header.photo_base64 = photo
         if config.show_summary:
@@ -211,17 +138,18 @@ def update_editor(draft, step, form, files):
         bullet_style = form.get("bullet_style", config.styles.bullet_style)
         heading_weight = form.get("font_weight_headings", config.styles.font_weight_headings)
         height = float(form.get("line_height", ""))
-        colors = {key: form.get(key, "") for key in COLORS}
-        if font not in FONTS or size not in FONT_SIZES or not 1.2 <= height <= 1.7:
+        colors = {key: form.get(key, "") for key in catalog.colors}
+        if (font not in catalog.fonts or size not in catalog.font_sizes
+                or not catalog.line_height.min <= height <= catalog.line_height.max):
             raise ValueError("Choose a font, size, and spacing from the available options.")
-        if any(not re.fullmatch(r"#[a-fA-F0-9]{6}", value) for value in colors.values()):
+        if any(not CSS_COLOR.fullmatch(value) for value in colors.values()):
             raise ValueError("Choose valid text, heading, and accent colors.")
-        if bullet_style not in BULLET_STYLES or heading_weight not in HEADING_WEIGHTS:
+        if bullet_style not in catalog.bullet_styles or heading_weight not in catalog.heading_weights:
             raise ValueError("Choose an available bullet style and heading weight.")
         config.template = template
         config.styles = StyleConfig(
             font_family=font, base_font_size=size, line_height=height,
             font_weight_headings=heading_weight, bullet_style=bullet_style, **colors,
         )
-        for key in (*SECTIONS, *CONTACT_OPTIONS):
+        for key in (*catalog.sections, *catalog.contact_options):
             setattr(config, key, key in form)

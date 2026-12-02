@@ -1,0 +1,42 @@
+{% extends "shell.html" %}
+{% from "fields.html" import token with context %}
+{% block title %}Premium · Resume Composer{% endblock %}
+{% block content %}
+<main class="page settings-page" id="main-content">
+  <section class="panel">
+    <h1>Premium</h1>
+    <p>Get AI suggestions for your professional summary and employment achievements.</p>
+    {% if premium %}
+      <p class="notice" role="status">Your Premium access is active.</p>
+    {% elif subscription_status == 'created' %}
+      <p class="notice" role="status">Complete checkout in Razorpay, then check your subscription status here.</p>
+    {% elif subscription_status %}
+      <p class="notice" role="status">Subscription status: {{ subscription_status | capitalize }}.</p>
+    {% elif not checkout_ready %}
+      <p class="notice" role="status">Premium checkout is currently unavailable.</p>
+    {% endif %}
+    {% if checkout_ready and not premium %}
+      <form method="post" action="{{ url_for('billing.checkout') }}" target="_blank" rel="noopener">
+        {{ token() }}
+        <button class="button primary">{{ 'Continue checkout' if subscription_status == 'created' else 'Subscribe to Premium' }}</button>
+        <p class="hint">Razorpay opens in a new tab with the price and billing interval.</p>
+      </form>
+    {% endif %}
+    {% if can_refresh %}
+      <form method="post" action="{{ url_for('billing.refresh') }}">
+        {{ token() }}
+        <button class="button secondary">Check subscription status</button>
+      </form>
+    {% endif %}
+    {% if renewal_scheduled %}
+      <p class="hint">Razorpay has a subscription change scheduled.</p>
+    {% elif can_cancel %}
+      {% set confirmation = 'Cancel this subscription? If you have paid for the current cycle, access continues through the end of that cycle.' %}
+      <form method="post" action="{{ url_for('billing.cancel') }}" data-confirm="{{ confirmation }}">
+        {{ token() }}
+        <button class="button secondary">Cancel subscription</button>
+      </form>
+    {% endif %}
+  </section>
+</main>
+{% endblock %}
